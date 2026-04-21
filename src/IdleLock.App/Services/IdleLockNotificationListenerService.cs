@@ -6,7 +6,7 @@ using IdleLock.Core.Diagnostics;
 namespace IdleLock.App.Services;
 
 [Service(
-    Name = AndroidPermissionStatus.NotificationListenerClassName,
+    Name = AndroidPermissionStatus.NotificationListenerServiceName,
     Label = "@string/notification_listener_label",
     Permission = "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
     Exported = true)]

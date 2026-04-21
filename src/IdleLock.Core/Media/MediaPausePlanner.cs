@@ -19,7 +19,7 @@ public static class MediaPausePlanner
             return MediaPausePlan.Empty(MediaPausePlanKind.MissingPermission);
         }
 
-        var blockList = settings.VideoAppBlockList
+        var blockList = settings.MediaAppBlockList
             .Select(PackageListParser.NormalizePackageName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 

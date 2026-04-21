@@ -10,7 +10,7 @@ using IdleLock.Core.Idle;
 namespace IdleLock.App.Services;
 
 [Service(
-    Name = AndroidPermissionStatus.AccessibilityServiceClassName,
+    Name = AndroidPermissionStatus.AccessibilityServiceName,
     Label = "@string/accessibility_service_label",
     Permission = "android.permission.BIND_ACCESSIBILITY_SERVICE",
     Exported = true)]

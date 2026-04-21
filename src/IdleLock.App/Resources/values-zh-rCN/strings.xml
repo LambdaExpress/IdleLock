@@ -41,12 +41,12 @@
   <string name="status_monitoring_ready">监控已就绪</string>
   <string name="status_monitoring_ready_helper">服务正在运行，首次真实锁屏后会确认这台设备是否支持锁屏动作。</string>
   <string name="setup_disclosure_title">开启 IdleLock 前请确认</string>
-  <string name="setup_disclosure_body">IdleLock 使用无障碍权限观察触摸交互事件，并在达到空闲时间后锁屏。媒体访问是可选功能，只用于读取当前媒体会话，以便锁屏前暂停符合条件的视频播放。相关状态只保存在本机。</string>
+  <string name="setup_disclosure_body">IdleLock 使用无障碍权限观察触摸交互事件，并在达到空闲时间后锁屏。媒体访问是可选功能，只用于读取当前媒体会话，以便锁屏前暂停符合条件的媒体播放。相关状态只保存在本机。</string>
   <string name="setup_disclosure_accepted">权限说明已确认。现在可以授予 Android 权限并开启保护。</string>
   <string name="permission_accessibility_title">无障碍服务</string>
   <string name="permission_accessibility_helper">用于检测触摸空闲时间，并在达到条件后锁屏。</string>
   <string name="permission_media_title">媒体通知访问</string>
-  <string name="permission_media_helper">用于锁屏前暂停符合条件的视频播放。</string>
+  <string name="permission_media_helper">用于锁屏前暂停符合条件的媒体播放。</string>
   <string name="action_open_accessibility_settings">去设置</string>
   <string name="action_open_notification_settings">去开启</string>
   <string name="action_open_permission_settings">去设置</string>
@@ -58,14 +58,14 @@
   <string name="setting_timeout_title">锁屏等待时间（分钟）</string>
   <string name="setting_timeout_helper">可设置范围为 1 到 120 分钟。</string>
   <string name="setting_timeout_hint">分钟数</string>
-  <string name="setting_media_pause_title">锁屏前暂停视频</string>
+  <string name="setting_media_pause_title">锁屏前暂停媒体</string>
   <string name="setting_media_pause_helper">锁屏前自动暂停活动媒体，但跳过下方黑名单应用。</string>
-  <string name="setting_blocklist_title">视频应用黑名单</string>
+  <string name="setting_blocklist_title">媒体应用黑名单</string>
   <string name="setting_blocklist_helper">黑名单内的应用在锁屏前不会被暂停。选择器会显示可启动的已安装应用，避免漏掉媒体应用。</string>
   <string name="setting_blocklist_empty">暂无黑名单应用。</string>
   <string name="setting_blocklist_unknown_app">未知应用</string>
   <string name="action_select_media_apps">选择媒体应用</string>
-  <string name="action_remove_video_app">移除</string>
+  <string name="action_remove_media_app">移除</string>
   <string name="action_confirm_selection">完成</string>
   <string name="setting_media_app_search_hint">搜索应用</string>
 

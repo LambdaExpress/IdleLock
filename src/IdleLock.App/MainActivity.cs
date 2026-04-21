@@ -1,6 +1,5 @@
 using Android.App;
 using Android.Graphics;
-using Android.Graphics.Drawables;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
@@ -25,9 +24,6 @@ public sealed partial class MainActivity : Activity
         Logs
     }
 
-    private sealed record AppDisplayInfo(string Label, Drawable? Icon);
-    private sealed record MediaAppInfo(string PackageName, string Label, Drawable? Icon);
-
     private static readonly Color BackgroundColor = Color.Rgb(244, 251, 248);
     private static readonly Color SurfaceColor = Color.Rgb(255, 255, 255);
     private static readonly Color SurfaceContainerColor = Color.Rgb(232, 239, 236);
@@ -46,6 +42,7 @@ public sealed partial class MainActivity : Activity
 
     private AndroidIdleLockSettingsStore? _settingsStore;
     private AndroidDiagnosticsStore? _diagnosticsStore;
+    private AndroidMediaAppCatalog? _mediaAppCatalog;
     private FrameLayout? _contentHost;
     private LinearLayout? _bottomNav;
     private MainPage _selectedPage = MainPage.Config;
@@ -70,7 +67,7 @@ public sealed partial class MainActivity : Activity
     private FrameLayout? _mediaPauseToggleTrack;
     private View? _mediaPauseToggleKnob;
     private EditText? _timeoutInput;
-    private LinearLayout? _videoAppBlockListContainer;
+    private LinearLayout? _mediaAppBlockListContainer;
     private TextView? _protectionTitle;
     private TextView? _protectionHelper;
     private TextView? _logLockTime;
@@ -82,12 +79,10 @@ public sealed partial class MainActivity : Activity
     private bool _permissionDisclosureAccepted;
     private bool _idleLockEnabled;
     private bool _mediaPauseEnabled;
-    private IReadOnlyList<string> _videoAppBlockList = [];
+    private IReadOnlyList<string> _mediaAppBlockList = [];
     private bool _isApplyingSettingsToControls;
     private bool _isPageTransitionRunning;
-    private Handler? _diagnosticsRefreshHandler;
-    private ActionRunnable? _diagnosticsRefreshRunnable;
-    private bool _diagnosticsRefreshActive;
+    private DiagnosticsRefreshScheduler? _diagnosticsRefreshScheduler;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -95,8 +90,10 @@ public sealed partial class MainActivity : Activity
 
         _settingsStore = new AndroidIdleLockSettingsStore(this);
         _diagnosticsStore = new AndroidDiagnosticsStore(this);
-        _diagnosticsRefreshHandler = new Handler(Looper.MainLooper!);
-        _diagnosticsRefreshRunnable = new ActionRunnable(RefreshDiagnosticsUiAndScheduleNext);
+        _mediaAppCatalog = new AndroidMediaAppCatalog(this);
+        _diagnosticsRefreshScheduler = new DiagnosticsRefreshScheduler(
+            DiagnosticsRefreshIntervalMilliseconds,
+            () => RefreshDiagnosticsUi());
 
         SetContentView(BuildContentView());
         RefreshUi();
@@ -105,15 +102,13 @@ public sealed partial class MainActivity : Activity
     protected override void OnResume()
     {
         base.OnResume();
-        _diagnosticsRefreshActive = true;
         RefreshUi();
-        ScheduleDiagnosticsRefresh();
+        _diagnosticsRefreshScheduler?.Start();
     }
 
     protected override void OnPause()
     {
-        _diagnosticsRefreshActive = false;
-        StopDiagnosticsRefresh();
+        _diagnosticsRefreshScheduler?.Stop();
         base.OnPause();
     }
 }

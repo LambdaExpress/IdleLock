@@ -10,7 +10,7 @@ public sealed class AndroidIdleLockSettingsStore : IIdleLockSettingsStore
     private const string IdleLockEnabledKey = "idle_lock_enabled";
     private const string TimeoutMinutesKey = "timeout_minutes";
     private const string MediaPauseEnabledKey = "media_pause_enabled";
-    private const string VideoBlockListKey = "video_block_list";
+    private const string MediaBlockListKey = "media_block_list";
 
     private readonly Context _context;
 
@@ -29,7 +29,7 @@ public sealed class AndroidIdleLockSettingsStore : IIdleLockSettingsStore
             IdleLockEnabled = preferences.GetBoolean(IdleLockEnabledKey, defaults.IdleLockEnabled),
             TimeoutMinutes = preferences.GetInt(TimeoutMinutesKey, defaults.TimeoutMinutes),
             MediaPauseEnabled = preferences.GetBoolean(MediaPauseEnabledKey, defaults.MediaPauseEnabled),
-            VideoAppBlockList = PackageListParser.Parse(preferences.GetString(VideoBlockListKey, string.Empty))
+            MediaAppBlockList = PackageListParser.Parse(preferences.GetString(MediaBlockListKey, string.Empty))
         };
     }
 
@@ -46,7 +46,7 @@ public sealed class AndroidIdleLockSettingsStore : IIdleLockSettingsStore
         editor.PutBoolean(IdleLockEnabledKey, settings.IdleLockEnabled);
         editor.PutInt(TimeoutMinutesKey, settings.TimeoutMinutes);
         editor.PutBoolean(MediaPauseEnabledKey, settings.MediaPauseEnabled);
-        editor.PutString(VideoBlockListKey, PackageListParser.Serialize(settings.VideoAppBlockList));
+        editor.PutString(MediaBlockListKey, PackageListParser.Serialize(settings.MediaAppBlockList));
         editor.Apply();
     }
 

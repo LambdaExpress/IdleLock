@@ -56,7 +56,7 @@ public sealed partial class MainActivity
         _mediaPauseToggleTrack = null;
         _mediaPauseToggleKnob = null;
         _timeoutInput = null;
-        _videoAppBlockListContainer = null;
+        _mediaAppBlockListContainer = null;
         _protectionTitle = null;
         _protectionHelper = null;
         _logLockTime = null;

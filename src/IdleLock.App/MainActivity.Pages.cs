@@ -177,7 +177,7 @@ public sealed partial class MainActivity
             _mediaPauseToggleTrack,
             top: 0);
 
-        _videoAppBlockListContainer = AddBlockListField(panel, top: 24);
+        _mediaAppBlockListContainer = AddBlockListField(panel, top: 24);
 
         content.AddView(panel, LayoutParams(top: 24));
     }

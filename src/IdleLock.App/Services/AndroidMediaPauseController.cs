@@ -44,7 +44,7 @@ internal sealed class AndroidMediaPauseController
         IList<MediaController> controllers;
         try
         {
-            controllers = manager.GetActiveSessions(AndroidPermissionStatus.NotificationListenerComponent);
+            controllers = manager.GetActiveSessions(AndroidPermissionStatus.CreateNotificationListenerComponent(_context));
         }
         catch (Exception ex)
         {
@@ -110,7 +110,6 @@ internal sealed class AndroidMediaPauseController
         return new MediaSessionSnapshot(
             controller.PackageName ?? string.Empty,
             IsPlaying(controller.PlaybackState),
-            MetadataIndicatesVideo: false,
             title);
     }
 

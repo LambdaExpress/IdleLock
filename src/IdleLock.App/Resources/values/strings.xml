@@ -41,12 +41,12 @@
   <string name="status_monitoring_ready">Monitoring ready</string>
   <string name="status_monitoring_ready_helper">The service is running. The first real lock will confirm device support.</string>
   <string name="setup_disclosure_title">Before enabling IdleLock</string>
-  <string name="setup_disclosure_body">IdleLock uses accessibility access to observe touch interaction events and lock the screen after idle time. Media access is optional and is only used to inspect active media sessions so eligible video playback can be paused before locking. Data stays on this device.</string>
+  <string name="setup_disclosure_body">IdleLock uses accessibility access to observe touch interaction events and lock the screen after idle time. Media access is optional and is only used to inspect active media sessions so eligible playback can be paused before locking. Data stays on this device.</string>
   <string name="setup_disclosure_accepted">Permission disclosure accepted. You can now grant Android permissions and enable protection.</string>
   <string name="permission_accessibility_title">Accessibility service</string>
   <string name="permission_accessibility_helper">Required to detect touch idle time and lock the screen.</string>
   <string name="permission_media_title">Media notification access</string>
-  <string name="permission_media_helper">Used to pause eligible video playback before locking.</string>
+  <string name="permission_media_helper">Used to pause eligible media playback before locking.</string>
   <string name="action_open_accessibility_settings">Open</string>
   <string name="action_open_notification_settings">Open</string>
   <string name="action_open_permission_settings">Settings</string>
@@ -58,14 +58,14 @@
   <string name="setting_timeout_title">Lock delay in minutes</string>
   <string name="setting_timeout_helper">Allowed range is 1 to 120 minutes.</string>
   <string name="setting_timeout_hint">Minutes</string>
-  <string name="setting_media_pause_title">Pause video before locking</string>
+  <string name="setting_media_pause_title">Pause media before locking</string>
   <string name="setting_media_pause_helper">Automatically pause active media except apps in the blacklist below.</string>
-  <string name="setting_blocklist_title">Video app blacklist</string>
+  <string name="setting_blocklist_title">Media app blacklist</string>
   <string name="setting_blocklist_helper">Apps listed here will not be paused before locking. The picker shows installed launchable apps so media apps are not missed.</string>
   <string name="setting_blocklist_empty">No blacklisted apps.</string>
   <string name="setting_blocklist_unknown_app">Unknown app</string>
   <string name="action_select_media_apps">Choose media apps</string>
-  <string name="action_remove_video_app">Remove</string>
+  <string name="action_remove_media_app">Remove</string>
   <string name="action_confirm_selection">Done</string>
   <string name="setting_media_app_search_hint">Search apps</string>
 

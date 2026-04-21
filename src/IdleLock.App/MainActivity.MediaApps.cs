@@ -3,21 +3,22 @@ using Android.Content;
 using Android.Text;
 using Android.Views;
 using Android.Widget;
+using IdleLock.App.Infrastructure;
 using IdleLock.Core.Settings;
 
 namespace IdleLock.App;
 
 public sealed partial class MainActivity
 {
-    private void RenderVideoAppBlockList()
+    private void RenderMediaAppBlockList()
     {
-        if (_videoAppBlockListContainer is null)
+        if (_mediaAppBlockListContainer is null)
         {
             return;
         }
 
-        _videoAppBlockListContainer.RemoveAllViews();
-        var packageNames = _videoAppBlockList
+        _mediaAppBlockListContainer.RemoveAllViews();
+        var packageNames = _mediaAppBlockList
             .Select(PackageListParser.NormalizePackageName)
             .Where(packageName => packageName.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -29,13 +30,13 @@ public sealed partial class MainActivity
             var emptyText = CreateText(GetString(Resource.String.setting_blocklist_empty), 14, MutedTextColor);
             emptyText.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
             emptyText.Background = CreateRoundRect(SurfaceContainerLowColor, 8);
-            _videoAppBlockListContainer.AddView(emptyText);
+            _mediaAppBlockListContainer.AddView(emptyText);
             return;
         }
 
         foreach (var packageName in packageNames)
         {
-            _videoAppBlockListContainer.AddView(CreateBlockedAppRow(packageName), LayoutParams(bottom: 8));
+            _mediaAppBlockListContainer.AddView(CreateBlockedAppRow(packageName), LayoutParams(bottom: 8));
         }
     }
 
@@ -58,13 +59,13 @@ public sealed partial class MainActivity
         row.AddView(label, LayoutParams(left: 12, right: 8, width: 0, weight: 1));
 
         row.AddView(CreateSmallActionButton(
-            GetString(Resource.String.action_remove_video_app),
-            () => RemoveVideoAppFromBlockList(packageName)), LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
+            GetString(Resource.String.action_remove_media_app),
+            () => RemoveMediaAppFromBlockList(packageName)), LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
 
         return row;
     }
 
-    private FrameLayout CreateAppIconView(AppDisplayInfo displayInfo)
+    private FrameLayout CreateAppIconView(AndroidAppDisplayInfo displayInfo)
     {
         var iconFrame = new FrameLayout(this)
         {
@@ -95,51 +96,36 @@ public sealed partial class MainActivity
         return iconFrame;
     }
 
-    private AppDisplayInfo ResolveAppDisplayInfo(string packageName)
+    private AndroidAppDisplayInfo ResolveAppDisplayInfo(string packageName)
     {
-        var packageManager = PackageManager;
-        if (packageManager is null)
-        {
-            return new AppDisplayInfo(GetString(Resource.String.setting_blocklist_unknown_app), null);
-        }
-
-        try
-        {
-            var applicationInfo = packageManager.GetApplicationInfo(packageName, 0);
-            var label = packageManager.GetApplicationLabel(applicationInfo)?.ToString();
-            var icon = packageManager.GetApplicationIcon(applicationInfo);
-            return new AppDisplayInfo(
-                string.IsNullOrWhiteSpace(label) ? GetString(Resource.String.setting_blocklist_unknown_app) : label,
-                icon);
-        }
-        catch (Exception)
-        {
-            return new AppDisplayInfo(GetString(Resource.String.setting_blocklist_unknown_app), null);
-        }
+        var displayInfo = _mediaAppCatalog?.ResolveDisplayInfo(packageName);
+        return displayInfo is null || string.IsNullOrWhiteSpace(displayInfo.Label)
+            ? new AndroidAppDisplayInfo(GetString(Resource.String.setting_blocklist_unknown_app), null)
+            : displayInfo;
     }
 
-    private void RemoveVideoAppFromBlockList(string packageName)
+    private void RemoveMediaAppFromBlockList(string packageName)
     {
-        _videoAppBlockList = _videoAppBlockList
+        _mediaAppBlockList = _mediaAppBlockList
             .Where(item => !string.Equals(
                 PackageListParser.NormalizePackageName(item),
                 PackageListParser.NormalizePackageName(packageName),
                 StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        RenderVideoAppBlockList();
+        RenderMediaAppBlockList();
         TrySaveCurrentSettings(showValidationErrors: true);
         ShowMessage(GetString(Resource.String.toast_media_app_unblocked));
     }
 
     private void ShowMediaAppPicker()
     {
-        if (_videoAppBlockListContainer is null)
+        if (_mediaAppBlockListContainer is null)
         {
             return;
         }
 
-        var selectedPackages = _videoAppBlockList
+        var selectedPackages = _mediaAppBlockList
             .Select(PackageListParser.NormalizePackageName)
             .Where(packageName => packageName.Length > 0)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -172,7 +158,13 @@ public sealed partial class MainActivity
             confirmButton.Enabled = false;
         }
 
-        Task.Run(LoadInstalledMediaApps).ContinueWith(loadTask =>
+        var mediaAppCatalog = _mediaAppCatalog;
+        if (mediaAppCatalog is null)
+        {
+            return;
+        }
+
+        Task.Run(mediaAppCatalog.LoadInstalledMediaApps).ContinueWith(loadTask =>
         {
             RunOnUiThread(() => CompleteMediaAppPickerLoad(dialog, content, selectedPackages, loadTask));
         });
@@ -200,7 +192,7 @@ public sealed partial class MainActivity
         AlertDialog dialog,
         LinearLayout content,
         ISet<string> selectedPackages,
-        Task<IReadOnlyList<MediaAppInfo>> loadTask)
+        Task<IReadOnlyList<AndroidMediaAppInfo>> loadTask)
     {
         if (!dialog.IsShowing)
         {
@@ -276,7 +268,7 @@ public sealed partial class MainActivity
     }
 
     private void RenderMediaAppPickerRows(
-        IReadOnlyList<MediaAppInfo> mediaApps,
+        IReadOnlyList<AndroidMediaAppInfo> mediaApps,
         ISet<string> selectedPackages,
         LinearLayout list,
         string? query)
@@ -305,7 +297,7 @@ public sealed partial class MainActivity
         }
     }
 
-    private LinearLayout CreateMediaAppPickerRow(MediaAppInfo mediaApp, ISet<string> selectedPackages)
+    private LinearLayout CreateMediaAppPickerRow(AndroidMediaAppInfo mediaApp, ISet<string> selectedPackages)
     {
         var normalizedPackageName = PackageListParser.NormalizePackageName(mediaApp.PackageName);
         var row = new LinearLayout(this)
@@ -317,7 +309,7 @@ public sealed partial class MainActivity
         row.SetGravity(GravityFlags.CenterVertical);
         row.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
 
-        row.AddView(CreateAppIconView(new AppDisplayInfo(mediaApp.Label, mediaApp.Icon)), LayoutParams(width: Dp(44), height: Dp(44)));
+        row.AddView(CreateAppIconView(new AndroidAppDisplayInfo(mediaApp.Label, mediaApp.Icon)), LayoutParams(width: Dp(44), height: Dp(44)));
 
         var label = CreateText(mediaApp.Label, 16, TextColor, bold: true);
         label.SetSingleLine(true);
@@ -359,103 +351,10 @@ public sealed partial class MainActivity
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        _videoAppBlockList = normalizedSelection;
-        RenderVideoAppBlockList();
+        _mediaAppBlockList = normalizedSelection;
+        RenderMediaAppBlockList();
         TrySaveCurrentSettings(showValidationErrors: true);
         ShowMessage(string.Format(GetString(Resource.String.toast_media_apps_selected), normalizedSelection.Length));
     }
 
-    private IReadOnlyList<MediaAppInfo> LoadInstalledMediaApps()
-    {
-        var packageManager = PackageManager;
-        if (packageManager is null)
-        {
-            return [];
-        }
-
-        var packageNames = QueryMediaAppPackageNames(packageManager);
-        return packageNames
-            .Select(packageName => CreateMediaAppInfo(packageManager, packageName))
-            .Where(mediaApp => mediaApp is not null)
-            .Cast<MediaAppInfo>()
-            .OrderBy(mediaApp => mediaApp.Label, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(mediaApp => mediaApp.PackageName, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-    }
-
-    private IReadOnlyList<string> QueryMediaAppPackageNames(Android.Content.PM.PackageManager packageManager)
-    {
-        var packageNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            foreach (var applicationInfo in packageManager.GetInstalledApplications(0))
-            {
-                var packageName = applicationInfo.PackageName;
-                if (string.IsNullOrWhiteSpace(packageName) ||
-                    packageManager.GetLaunchIntentForPackage(packageName) is null)
-                {
-                    continue;
-                }
-
-                packageNames.Add(PackageListParser.NormalizePackageName(packageName));
-            }
-        }
-        catch (Exception)
-        {
-            // Keep intent-based discovery available if a device restricts installed app enumeration.
-        }
-
-        foreach (var intent in CreateMediaQueryIntents())
-        {
-            try
-            {
-                foreach (var resolveInfo in packageManager.QueryIntentActivities(intent, 0))
-                {
-                    var packageName = resolveInfo.ActivityInfo?.PackageName;
-                    if (!string.IsNullOrWhiteSpace(packageName))
-                    {
-                        packageNames.Add(PackageListParser.NormalizePackageName(packageName));
-                    }
-                }
-            }
-            catch (Exception)
-            {
-                // Some OEM package managers reject broad media queries. Keep other query paths available.
-            }
-        }
-
-        return packageNames
-            .Where(packageName => packageName.Length > 0)
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-    }
-
-    private static IEnumerable<Intent> CreateMediaQueryIntents()
-    {
-        yield return new Intent(Intent.ActionMain).AddCategory("android.intent.category.LAUNCHER");
-        yield return new Intent(Intent.ActionMain).AddCategory("android.intent.category.APP_VIDEO");
-        yield return new Intent(Intent.ActionMain).AddCategory("android.intent.category.APP_MUSIC");
-        yield return new Intent(Intent.ActionView).SetType("video/*");
-        yield return new Intent(Intent.ActionView).SetType("audio/*");
-    }
-
-    private MediaAppInfo? CreateMediaAppInfo(Android.Content.PM.PackageManager packageManager, string packageName)
-    {
-        try
-        {
-            var applicationInfo = packageManager.GetApplicationInfo(packageName, 0);
-            var label = packageManager.GetApplicationLabel(applicationInfo)?.ToString();
-            var icon = packageManager.GetApplicationIcon(applicationInfo);
-            if (string.IsNullOrWhiteSpace(label))
-            {
-                return null;
-            }
-
-            return new MediaAppInfo(packageName, label, icon);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
 }

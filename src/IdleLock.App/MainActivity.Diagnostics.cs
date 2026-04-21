@@ -21,7 +21,7 @@ public sealed partial class MainActivity
         _permissionDisclosureAccepted = settings.PermissionDisclosureAccepted;
         _idleLockEnabled = settings.IdleLockEnabled;
         _mediaPauseEnabled = settings.MediaPauseEnabled;
-        _videoAppBlockList = settings.VideoAppBlockList;
+        _mediaAppBlockList = settings.MediaAppBlockList;
 
         UpdateDisclosureStatus(settings);
         ApplyToggle(_idleLockToggleTrack, _idleLockToggleKnob, _idleLockEnabled);
@@ -40,7 +40,7 @@ public sealed partial class MainActivity
             _isApplyingSettingsToControls = false;
         }
 
-        RenderVideoAppBlockList();
+        RenderMediaAppBlockList();
         RefreshDiagnosticsUi(settings);
     }
 
@@ -82,36 +82,6 @@ public sealed partial class MainActivity
         SetText(_logTouchDetail, diagnostics.LastTouchAt is null
             ? GetString(Resource.String.diagnostics_never)
             : string.Format(GetString(Resource.String.logs_touch_detail_format), diagnostics.TouchEventCount.ToString("N0")));
-    }
-
-    private void RefreshDiagnosticsUiAndScheduleNext()
-    {
-        if (!_diagnosticsRefreshActive)
-        {
-            return;
-        }
-
-        RefreshDiagnosticsUi();
-        ScheduleDiagnosticsRefresh();
-    }
-
-    private void ScheduleDiagnosticsRefresh()
-    {
-        if (!_diagnosticsRefreshActive || _diagnosticsRefreshHandler is null || _diagnosticsRefreshRunnable is null)
-        {
-            return;
-        }
-
-        _diagnosticsRefreshHandler.RemoveCallbacks(_diagnosticsRefreshRunnable);
-        _diagnosticsRefreshHandler.PostDelayed(_diagnosticsRefreshRunnable, DiagnosticsRefreshIntervalMilliseconds);
-    }
-
-    private void StopDiagnosticsRefresh()
-    {
-        if (_diagnosticsRefreshRunnable is not null)
-        {
-            _diagnosticsRefreshHandler?.RemoveCallbacks(_diagnosticsRefreshRunnable);
-        }
     }
 
     private void UpdateDisclosureStatus(IdleLockSettings settings)

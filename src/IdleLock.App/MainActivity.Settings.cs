@@ -137,7 +137,7 @@ public sealed partial class MainActivity
             IdleLockEnabled = _idleLockEnabled,
             TimeoutMinutes = timeoutMinutes,
             MediaPauseEnabled = _mediaPauseEnabled,
-            VideoAppBlockList = PackageListParser.Parse(PackageListParser.Serialize(_videoAppBlockList))
+            MediaAppBlockList = PackageListParser.Parse(PackageListParser.Serialize(_mediaAppBlockList))
         };
 
         _settingsStore.Save(settings);
