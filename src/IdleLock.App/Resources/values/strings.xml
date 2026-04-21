@@ -29,7 +29,7 @@
   <string name="status_review_permissions">Review permissions first</string>
   <string name="status_review_permissions_helper">Read and accept the permission disclosure before enabling automatic actions.</string>
   <string name="status_idle_lock_off">Idle lock is off</string>
-  <string name="status_idle_lock_off_helper">Turn on idle lock and save settings when you want background protection.</string>
+  <string name="status_idle_lock_off_helper">Turn on idle lock when you want background protection.</string>
   <string name="status_accessibility_required">Accessibility access required</string>
   <string name="status_accessibility_required_helper">Enable the IdleLock touch monitor in Android accessibility settings.</string>
   <string name="status_service_not_running">Monitoring service is not running</string>
@@ -59,12 +59,13 @@
   <string name="setting_timeout_helper">Allowed range is 1 to 120 minutes.</string>
   <string name="setting_timeout_hint">Minutes</string>
   <string name="setting_media_pause_title">Pause video before locking</string>
-  <string name="setting_media_pause_helper">Automatically pause when the apps below are playing.</string>
-  <string name="setting_allowlist_title">Video app package allowlist (comma separated)</string>
-  <string name="setting_allowlist_helper">Start playback in a video app, grant media access, then add the currently active media app instead of typing a package name by hand.</string>
-  <string name="setting_allowlist_hint">com.example.video, com.example.player</string>
+  <string name="setting_media_pause_helper">Automatically pause active media except apps in the blacklist below.</string>
+  <string name="setting_blocklist_title">Video app blacklist</string>
+  <string name="setting_blocklist_helper">Apps listed here will not be paused before locking. Start playback, grant media access, then add the active app.</string>
+  <string name="setting_blocklist_empty">No blacklisted apps.</string>
+  <string name="setting_blocklist_unknown_app">Unknown app</string>
   <string name="action_add_current_media_apps">Add current media app</string>
-  <string name="action_save_settings">Save settings</string>
+  <string name="action_remove_video_app">Remove</string>
 
   <string name="diagnostics_monitoring">Monitoring status</string>
   <string name="diagnostics_heartbeat">Service heartbeat</string>
@@ -87,14 +88,16 @@
   <string name="error_timeout_number">Enter a whole number of minutes.</string>
   <string name="error_timeout_range">Timeout must be between {0} and {1} minutes.</string>
   <string name="error_disclosure_required">Review and accept the permission disclosure before enabling automatic actions.</string>
+  <string name="dialog_accessibility_required_title">Accessibility service required</string>
+  <string name="dialog_accessibility_required_message">Enable the IdleLock touch monitor in Android accessibility settings before turning on the master switch.</string>
   <string name="toast_disclosure_accepted">Permission disclosure accepted.</string>
   <string name="toast_settings_saved">Settings saved.</string>
-  <string name="toast_settings_saved_allowlist_empty">Settings saved. Add video apps before media pause can do anything.</string>
   <string name="toast_media_permission_required">Grant media notification access first.</string>
   <string name="toast_media_manager_unavailable">Media session manager is unavailable on this device.</string>
   <string name="toast_media_sessions_unavailable">Active media sessions could not be read.</string>
   <string name="toast_no_active_media_apps">No active media app was found.</string>
-  <string name="toast_media_apps_added">Added {0} active media app(s).</string>
+  <string name="toast_media_apps_blocked">Added {0} active media app(s) to the blacklist.</string>
+  <string name="toast_media_app_unblocked">Removed from the blacklist.</string>
   <string name="outcome_no_lock_attempt">No lock attempt has run.</string>
   <string name="outcome_no_media_pause">No media pause decision has run.</string>
   <string name="outcome_screen_already_off">Skipped because the screen is already off.</string>
@@ -106,7 +109,7 @@
   <string name="outcome_media_sessions_unavailable">Active media sessions could not be read.</string>
   <string name="outcome_media_listener_connected">Media listener connected.</string>
   <string name="outcome_media_listener_disconnected">Media listener disconnected.</string>
-  <string name="outcome_no_eligible_playback">No allowlisted video playback was found.</string>
+  <string name="outcome_no_eligible_playback">No unblocked active media playback was found.</string>
   <string name="outcome_pause_attempted">Pause command was sent to eligible media sessions.</string>
 
   <string name="accessibility_service_label">IdleLock touch monitor</string>

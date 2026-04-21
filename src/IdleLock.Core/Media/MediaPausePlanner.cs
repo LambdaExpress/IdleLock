@@ -19,12 +19,12 @@ public static class MediaPausePlanner
             return MediaPausePlan.Empty(MediaPausePlanKind.MissingPermission);
         }
 
-        var allowList = settings.VideoAppAllowList
-            .Select(AllowListParser.NormalizePackageName)
+        var blockList = settings.VideoAppBlockList
+            .Select(PackageListParser.NormalizePackageName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var eligible = sessions
-            .Where(session => IsPauseEligible(session, allowList))
+            .Where(session => IsPauseEligible(session, blockList))
             .ToArray();
 
         return eligible.Length == 0
@@ -32,15 +32,15 @@ public static class MediaPausePlanner
             : new MediaPausePlan(MediaPausePlanKind.PauseEligiblePlayback, eligible);
     }
 
-    public static bool IsPauseEligible(MediaSessionSnapshot session, IReadOnlySet<string> normalizedAllowList)
+    public static bool IsPauseEligible(MediaSessionSnapshot session, IReadOnlySet<string> normalizedBlockList)
     {
         if (!session.IsPlaying)
         {
             return false;
         }
 
-        var packageName = AllowListParser.NormalizePackageName(session.PackageName);
-        return session.MetadataIndicatesVideo || normalizedAllowList.Contains(packageName);
+        var packageName = PackageListParser.NormalizePackageName(session.PackageName);
+        return !normalizedBlockList.Contains(packageName);
     }
 }
 

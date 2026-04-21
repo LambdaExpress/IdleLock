@@ -2,6 +2,7 @@ using Android.Content;
 using Android.Media;
 using Android.Media.Session;
 using IdleLock.App.Infrastructure;
+using IdleLock.Core.Diagnostics;
 using IdleLock.Core.Media;
 using IdleLock.Core.Settings;
 using MediaController = Android.Media.Session.MediaController;
@@ -23,20 +24,20 @@ internal sealed class AndroidMediaPauseController
     {
         if (!settings.MediaPauseEnabled)
         {
-            _diagnosticsStore.RecordMediaPauseOutcome("Skipped because media pause is disabled.");
+            _diagnosticsStore.RecordMediaPauseOutcome(MediaPauseOutcome.Disabled);
             return;
         }
 
         if (!AndroidPermissionStatus.IsNotificationListenerEnabled(_context))
         {
-            _diagnosticsStore.RecordMediaPauseOutcome("Skipped because notification listener access is not granted.");
+            _diagnosticsStore.RecordMediaPauseOutcome(MediaPauseOutcome.MissingPermission);
             return;
         }
 
         var manager = _context.GetSystemService(Context.MediaSessionService) as MediaSessionManager;
         if (manager is null)
         {
-            _diagnosticsStore.RecordMediaPauseOutcome("Skipped because MediaSessionManager is unavailable.");
+            _diagnosticsStore.RecordMediaPauseOutcome(MediaPauseOutcome.ManagerUnavailable);
             return;
         }
 
@@ -47,20 +48,20 @@ internal sealed class AndroidMediaPauseController
         }
         catch (Exception ex)
         {
-            _diagnosticsStore.RecordMediaPauseOutcome($"Skipped because active media sessions could not be read: {ex.Message}");
+            _diagnosticsStore.RecordMediaPauseOutcome(MediaPauseOutcome.SessionsUnavailable(ex.Message));
             return;
         }
 
         var controllerMap = controllers
             .Where(controller => controller.PackageName is not null)
-            .GroupBy(controller => AllowListParser.NormalizePackageName(controller.PackageName))
+            .GroupBy(controller => PackageListParser.NormalizePackageName(controller.PackageName))
             .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.OrdinalIgnoreCase);
 
         var snapshots = controllers.Select(CreateSnapshot).ToArray();
         var plan = MediaPausePlanner.Plan(settings, mediaAccessGranted: true, snapshots);
         if (plan.Kind != MediaPausePlanKind.PauseEligiblePlayback)
         {
-            _diagnosticsStore.RecordMediaPauseOutcome($"No pause attempted: {plan.Kind}.");
+            _diagnosticsStore.RecordMediaPauseOutcome(CreateOutcome(plan.Kind));
             return;
         }
 
@@ -68,7 +69,7 @@ internal sealed class AndroidMediaPauseController
         var failures = new List<string>();
         foreach (var session in plan.EligibleSessions)
         {
-            var packageName = AllowListParser.NormalizePackageName(session.PackageName);
+            var packageName = PackageListParser.NormalizePackageName(session.PackageName);
             if (!controllerMap.TryGetValue(packageName, out var matchingControllers))
             {
                 continue;
@@ -88,10 +89,19 @@ internal sealed class AndroidMediaPauseController
             }
         }
 
-        var outcome = failures.Count == 0
-            ? $"Pause attempted for {attempted} media session(s)."
-            : $"Pause attempted for {attempted} media session(s), with failures: {string.Join("; ", failures)}";
-        _diagnosticsStore.RecordMediaPauseOutcome(outcome);
+        var failureSummary = failures.Count == 0 ? null : string.Join("; ", failures);
+        _diagnosticsStore.RecordMediaPauseOutcome(MediaPauseOutcome.PauseAttempted(attempted, failureSummary));
+    }
+
+    private static MediaPauseOutcome CreateOutcome(MediaPausePlanKind planKind)
+    {
+        return planKind switch
+        {
+            MediaPausePlanKind.Disabled => MediaPauseOutcome.Disabled,
+            MediaPausePlanKind.MissingPermission => MediaPauseOutcome.MissingPermission,
+            MediaPausePlanKind.NoEligiblePlayback => MediaPauseOutcome.NoEligiblePlayback,
+            _ => MediaPauseOutcome.NoDecision
+        };
     }
 
     private static MediaSessionSnapshot CreateSnapshot(MediaController controller)

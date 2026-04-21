@@ -1,3 +1,4 @@
+using IdleLock.Core.Diagnostics;
 using IdleLock.Core.Idle;
 using IdleLock.Core.Media;
 using IdleLock.Core.Settings;
@@ -5,13 +6,15 @@ using IdleLock.Core.Settings;
 var tests = new (string Name, Action Body)[]
 {
     ("defaults require explicit opt-in", DefaultsRequireExplicitOptIn),
+    ("diagnostics defaults use structured outcomes", DiagnosticsDefaultsUseStructuredOutcomes),
     ("timeout validation rejects out-of-range values", TimeoutValidationRejectsInvalidValues),
     ("idle policy waits until timeout", IdlePolicyWaitsUntilTimeout),
     ("idle policy locks when timeout elapses", IdlePolicyLocksWhenTimeoutElapses),
     ("activity tracker resets touch and screen state", ActivityTrackerResetsTouchAndScreenState),
-    ("settings store round-trips normalized allowlist", SettingsStoreRoundTripsAllowList),
-    ("media planner skips audio-only playback", MediaPlannerSkipsAudioOnlyPlayback),
-    ("media planner selects allowlisted playing session", MediaPlannerSelectsAllowlistedPlayingSession),
+    ("settings store round-trips normalized blocklist", SettingsStoreRoundTripsBlockList),
+    ("media planner skips blocked playback", MediaPlannerSkipsBlockedPlayback),
+    ("media planner selects metadata video playback", MediaPlannerSelectsMetadataVideoPlayback),
+    ("media planner selects unblocked playing session", MediaPlannerSelectsUnblockedPlayingSession),
     ("media planner requires media access", MediaPlannerRequiresAccess)
 };
 
@@ -44,6 +47,13 @@ static void DefaultsRequireExplicitOptIn()
     AssertFalse(IdleLockSettings.Defaults.PermissionDisclosureAccepted);
     AssertFalse(IdleLockSettings.Defaults.IdleLockEnabled);
     AssertFalse(IdleLockSettings.Defaults.MediaPauseEnabled);
+}
+
+static void DiagnosticsDefaultsUseStructuredOutcomes()
+{
+    var diagnostics = new IdleLockDiagnostics();
+    AssertEqual(LockOutcomeCode.NoAttempt, diagnostics.LastLockOutcome.Code);
+    AssertEqual(MediaPauseOutcomeCode.NoDecision, diagnostics.LastMediaPauseOutcome.Code);
 }
 
 static void IdlePolicyWaitsUntilTimeout()
@@ -80,60 +90,78 @@ static void ActivityTrackerResetsTouchAndScreenState()
     AssertFalse(tracker.Evaluate(settings, true, 330_000).ShouldLock);
 }
 
-static void SettingsStoreRoundTripsAllowList()
+static void SettingsStoreRoundTripsBlockList()
 {
     var store = new MemorySettingsStore();
     var settings = IdleLockSettings.Defaults with
     {
         TimeoutMinutes = 10,
         MediaPauseEnabled = true,
-        VideoAppAllowList = AllowListParser.Parse("com.video.app, COM.VIDEO.APP; org.example.player")
+        VideoAppBlockList = PackageListParser.Parse("com.video.app, COM.VIDEO.APP; org.example.player")
     };
 
     store.Save(settings);
     var loaded = store.Load();
 
     AssertEqual(10, loaded.TimeoutMinutes);
-    AssertSequence(["com.video.app", "org.example.player"], loaded.VideoAppAllowList);
+    AssertSequence(["com.video.app", "org.example.player"], loaded.VideoAppBlockList);
 }
 
-static void MediaPlannerSkipsAudioOnlyPlayback()
+static void MediaPlannerSkipsBlockedPlayback()
 {
     var settings = IdleLockSettings.Defaults with
     {
         MediaPauseEnabled = true,
-        VideoAppAllowList = AllowListParser.Parse("com.video.app")
+        VideoAppBlockList = PackageListParser.Parse("com.video.app")
     };
 
     var plan = MediaPausePlanner.Plan(
         settings,
         mediaAccessGranted: true,
-        [new MediaSessionSnapshot("com.audio.app", IsPlaying: true)]);
+        [new MediaSessionSnapshot("com.video.app", IsPlaying: true)]);
 
     AssertEqual(MediaPausePlanKind.NoEligiblePlayback, plan.Kind);
     AssertEqual(0, plan.EligibleSessions.Count);
 }
 
-static void MediaPlannerSelectsAllowlistedPlayingSession()
+static void MediaPlannerSelectsMetadataVideoPlayback()
+{
+    var plan = MediaPausePlanner.Plan(
+        IdleLockSettings.Defaults with
+        {
+            MediaPauseEnabled = true,
+            VideoAppBlockList = PackageListParser.Parse("com.blocked.app")
+        },
+        mediaAccessGranted: true,
+        [new MediaSessionSnapshot("com.video.app", IsPlaying: true, MetadataIndicatesVideo: true)]);
+
+    AssertEqual(MediaPausePlanKind.PauseEligiblePlayback, plan.Kind);
+    AssertEqual(1, plan.EligibleSessions.Count);
+    AssertEqual("com.video.app", plan.EligibleSessions[0].PackageName);
+}
+
+static void MediaPlannerSelectsUnblockedPlayingSession()
 {
     var settings = IdleLockSettings.Defaults with
     {
         MediaPauseEnabled = true,
-        VideoAppAllowList = AllowListParser.Parse("com.video.app")
+        VideoAppBlockList = PackageListParser.Parse("com.blocked.app")
     };
 
     var plan = MediaPausePlanner.Plan(
         settings,
         mediaAccessGranted: true,
         [
+            new MediaSessionSnapshot("com.blocked.app", IsPlaying: true),
             new MediaSessionSnapshot("com.video.app", IsPlaying: true),
             new MediaSessionSnapshot("com.video.app", IsPlaying: false),
             new MediaSessionSnapshot("com.audio.app", IsPlaying: true)
         ]);
 
     AssertEqual(MediaPausePlanKind.PauseEligiblePlayback, plan.Kind);
-    AssertEqual(1, plan.EligibleSessions.Count);
+    AssertEqual(2, plan.EligibleSessions.Count);
     AssertEqual("com.video.app", plan.EligibleSessions[0].PackageName);
+    AssertEqual("com.audio.app", plan.EligibleSessions[1].PackageName);
 }
 
 static void MediaPlannerRequiresAccess()
@@ -199,7 +227,7 @@ internal sealed class MemorySettingsStore : IIdleLockSettingsStore
 
         _settings = settings with
         {
-            VideoAppAllowList = AllowListParser.Parse(AllowListParser.Serialize(settings.VideoAppAllowList))
+            VideoAppBlockList = PackageListParser.Parse(PackageListParser.Serialize(settings.VideoAppBlockList))
         };
     }
 }

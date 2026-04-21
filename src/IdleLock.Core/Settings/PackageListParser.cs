@@ -1,6 +1,6 @@
 namespace IdleLock.Core.Settings;
 
-public static class AllowListParser
+public static class PackageListParser
 {
     private static readonly char[] Separators = [',', ';', '\n', '\r', '\t', ' '];
 

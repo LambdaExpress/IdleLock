@@ -12,7 +12,7 @@ public sealed record IdleLockSettings
     public bool IdleLockEnabled { get; init; }
     public int TimeoutMinutes { get; init; } = DefaultTimeoutMinutes;
     public bool MediaPauseEnabled { get; init; }
-    public IReadOnlyList<string> VideoAppAllowList { get; init; } = [];
+    public IReadOnlyList<string> VideoAppBlockList { get; init; } = [];
 
     public static TimeoutValidation ValidateTimeoutMinutes(int timeoutMinutes)
     {
@@ -40,9 +40,9 @@ public sealed record IdleLockSettings
         return this with { TimeoutMinutes = timeoutMinutes };
     }
 
-    public IdleLockSettings WithVideoAppAllowList(string? allowListText)
+    public IdleLockSettings WithVideoAppBlockList(string? blockListText)
     {
-        return this with { VideoAppAllowList = AllowListParser.Parse(allowListText) };
+        return this with { VideoAppBlockList = PackageListParser.Parse(blockListText) };
     }
 }
 

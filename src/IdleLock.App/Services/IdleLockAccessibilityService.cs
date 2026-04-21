@@ -4,6 +4,7 @@ using Android.Content;
 using Android.OS;
 using Android.Views.Accessibility;
 using IdleLock.App.Infrastructure;
+using IdleLock.Core.Diagnostics;
 using IdleLock.Core.Idle;
 
 namespace IdleLock.App.Services;
@@ -18,6 +19,7 @@ namespace IdleLock.App.Services;
 public sealed class IdleLockAccessibilityService : AccessibilityService
 {
     private const long MaxEvaluationDelayMilliseconds = 30_000;
+    private const long DiagnosticsTouchFlushIntervalMilliseconds = 10_000;
 
     private const EventTypes UserActivityEventTypes =
         EventTypes.TouchInteractionStart |
@@ -34,8 +36,12 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
     private AndroidMediaPauseController? _mediaPauseController;
     private Handler? _handler;
     private ActionRunnable? _evaluateRunnable;
+    private ActionRunnable? _touchDiagnosticsFlushRunnable;
     private ScreenStateReceiver? _screenStateReceiver;
     private readonly IdleActivityTracker _activityTracker = new();
+    private long _lastTouchDiagnosticsFlushElapsedMilliseconds;
+    private long _pendingTouchEventCount;
+    private bool _pendingTouchScreenOn = true;
 
     protected override void OnServiceConnected()
     {
@@ -46,6 +52,7 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
         _mediaPauseController = new AndroidMediaPauseController(this, _diagnosticsStore);
         _handler = new Handler(Looper.MainLooper!);
         _evaluateRunnable = new ActionRunnable(EvaluateIdleState);
+        _touchDiagnosticsFlushRunnable = new ActionRunnable(FlushPendingTouchDiagnostics);
         _activityTracker.Start(SystemClock.ElapsedRealtime(), ReadInitialScreenState());
 
         ConfigureServiceInfo();
@@ -64,9 +71,9 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
 
         if (IsUserActivityEvent(e.EventType))
         {
-            _activityTracker.RecordTouch(SystemClock.ElapsedRealtime());
-            _diagnosticsStore?.RecordTouch(_activityTracker.ScreenOn);
-            _diagnosticsStore?.RecordMonitoringHeartbeat(_activityTracker.ScreenOn);
+            var now = SystemClock.ElapsedRealtime();
+            _activityTracker.RecordTouch(now);
+            QueueTouchDiagnostics(now, _activityTracker.ScreenOn);
             ScheduleNextEvaluation();
         }
     }
@@ -78,9 +85,14 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
 
     public override void OnDestroy()
     {
+        FlushPendingTouchDiagnostics();
         if (_evaluateRunnable is not null)
         {
             _handler?.RemoveCallbacks(_evaluateRunnable);
+        }
+        if (_touchDiagnosticsFlushRunnable is not null)
+        {
+            _handler?.RemoveCallbacks(_touchDiagnosticsFlushRunnable);
         }
         if (_screenStateReceiver is not null)
         {
@@ -90,6 +102,48 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
 
         _diagnosticsStore?.RecordMonitoring(false);
         base.OnDestroy();
+    }
+
+    private void QueueTouchDiagnostics(long nowElapsedMilliseconds, bool screenOn)
+    {
+        if (_handler is null || _touchDiagnosticsFlushRunnable is null)
+        {
+            return;
+        }
+
+        _pendingTouchEventCount++;
+        _pendingTouchScreenOn = screenOn;
+
+        if (_lastTouchDiagnosticsFlushElapsedMilliseconds == 0 ||
+            nowElapsedMilliseconds - _lastTouchDiagnosticsFlushElapsedMilliseconds >= DiagnosticsTouchFlushIntervalMilliseconds)
+        {
+            FlushPendingTouchDiagnostics(nowElapsedMilliseconds);
+            return;
+        }
+
+        var delay = Math.Max(
+            1_000,
+            DiagnosticsTouchFlushIntervalMilliseconds - (nowElapsedMilliseconds - _lastTouchDiagnosticsFlushElapsedMilliseconds));
+        _handler.RemoveCallbacks(_touchDiagnosticsFlushRunnable);
+        _handler.PostDelayed(_touchDiagnosticsFlushRunnable, delay);
+    }
+
+    private void FlushPendingTouchDiagnostics()
+    {
+        FlushPendingTouchDiagnostics(SystemClock.ElapsedRealtime());
+    }
+
+    private void FlushPendingTouchDiagnostics(long nowElapsedMilliseconds)
+    {
+        if (_diagnosticsStore is null || _pendingTouchEventCount <= 0)
+        {
+            return;
+        }
+
+        _diagnosticsStore.RecordTouch(_pendingTouchScreenOn, _pendingTouchEventCount);
+        _diagnosticsStore.RecordMonitoringHeartbeat(_pendingTouchScreenOn);
+        _lastTouchDiagnosticsFlushElapsedMilliseconds = nowElapsedMilliseconds;
+        _pendingTouchEventCount = 0;
     }
 
     private void RegisterScreenReceiver()
@@ -103,6 +157,7 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
 
     private void OnScreenStateChanged(bool screenOn)
     {
+        FlushPendingTouchDiagnostics();
         _activityTracker.SetScreenState(screenOn, SystemClock.ElapsedRealtime());
         _diagnosticsStore?.RecordScreenState(screenOn);
         _diagnosticsStore?.RecordMonitoringHeartbeat(screenOn);
@@ -115,6 +170,10 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
             if (_evaluateRunnable is not null)
             {
                 _handler?.RemoveCallbacks(_evaluateRunnable);
+            }
+            if (_touchDiagnosticsFlushRunnable is not null)
+            {
+                _handler?.RemoveCallbacks(_touchDiagnosticsFlushRunnable);
             }
         }
     }
@@ -165,7 +224,7 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
         {
             if (evaluation.Reason == LockDecisionReason.ScreenOff)
             {
-                _diagnosticsStore.RecordLockOutcome("Skipped because the screen is already off.");
+                _diagnosticsStore.RecordLockOutcome(LockOutcome.ScreenAlreadyOff);
             }
 
             ScheduleNextEvaluation();
@@ -178,8 +237,8 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
             PerformGlobalAction(GlobalAction.LockScreen);
 
         _diagnosticsStore.RecordLockOutcome(locked
-            ? $"Lock action sent after {evaluation.IdleDuration.TotalMinutes:F1} idle minute(s)."
-            : "Lock action failed or is unsupported on this device.");
+            ? LockOutcome.ActionSent(evaluation.IdleDuration)
+            : LockOutcome.ActionFailedOrUnsupported);
 
         _activityTracker.RecordTouch(now);
         ScheduleNextEvaluation();

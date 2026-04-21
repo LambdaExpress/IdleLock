@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="app_name">IdleLock</string>
-  <string name="screen_status_title">Status</string>
+  <string name="screen_status_title">状态</string>
   <string name="screen_status_subtitle">实时查看锁屏保护与服务状态</string>
-  <string name="screen_config_title">Config</string>
+  <string name="screen_config_title">配置</string>
   <string name="header_subtitle">空闲后自动锁屏，保护离开时的设备</string>
-  <string name="screen_logs_title">Logs</string>
+  <string name="screen_logs_title">日志</string>
   <string name="screen_logs_subtitle">查看最近的锁屏、媒体处理与触摸记录</string>
   <string name="status_monitoring">监控中</string>
   <string name="status_not_running">未运行</string>
   <string name="status_enabled">已开启</string>
   <string name="status_disabled">未开启</string>
   <string name="logs_recent_events">最近事件</string>
-  <string name="nav_status">Status</string>
-  <string name="nav_config">Config</string>
-  <string name="nav_logs">Logs</string>
+  <string name="nav_status">状态</string>
+  <string name="nav_config">配置</string>
+  <string name="nav_logs">日志</string>
 
   <string name="section_protection_status">保护状态</string>
   <string name="section_system_readiness">系统就绪度</string>
@@ -29,7 +29,7 @@
   <string name="status_review_permissions">请先确认权限说明</string>
   <string name="status_review_permissions_helper">开启自动锁屏或自动暂停前，需要先阅读并确认权限用途。</string>
   <string name="status_idle_lock_off">空闲锁屏未开启</string>
-  <string name="status_idle_lock_off_helper">需要后台保护时，请打开空闲锁屏并保存设置。</string>
+  <string name="status_idle_lock_off_helper">需要后台保护时，请打开空闲锁屏。</string>
   <string name="status_accessibility_required">需要无障碍权限</string>
   <string name="status_accessibility_required_helper">请在 Android 无障碍设置中开启 IdleLock 触摸监控。</string>
   <string name="status_service_not_running">监控服务未运行</string>
@@ -59,12 +59,13 @@
   <string name="setting_timeout_helper">可设置范围为 1 到 120 分钟。</string>
   <string name="setting_timeout_hint">分钟数</string>
   <string name="setting_media_pause_title">锁屏前暂停视频</string>
-  <string name="setting_media_pause_helper">检测到以下应用播放时，锁屏前自动暂停</string>
-  <string name="setting_allowlist_title">视频应用包名白名单 (逗号分隔)</string>
-  <string name="setting_allowlist_helper">先打开视频应用并开始播放，授予媒体访问后，可直接添加当前正在播放的媒体应用，避免手动填写包名。</string>
-  <string name="setting_allowlist_hint">com.example.video, com.example.player</string>
+  <string name="setting_media_pause_helper">锁屏前自动暂停活动媒体，但跳过下方黑名单应用。</string>
+  <string name="setting_blocklist_title">视频应用黑名单</string>
+  <string name="setting_blocklist_helper">黑名单内的应用在锁屏前不会被暂停。先开始播放并授予媒体访问后，可添加当前活动应用。</string>
+  <string name="setting_blocklist_empty">暂无黑名单应用。</string>
+  <string name="setting_blocklist_unknown_app">未知应用</string>
   <string name="action_add_current_media_apps">添加当前媒体应用</string>
-  <string name="action_save_settings">保存设置</string>
+  <string name="action_remove_video_app">移除</string>
 
   <string name="diagnostics_monitoring">监控状态</string>
   <string name="diagnostics_heartbeat">服务心跳</string>
@@ -87,14 +88,16 @@
   <string name="error_timeout_number">请输入整数分钟数。</string>
   <string name="error_timeout_range">锁屏等待时间必须在 {0} 到 {1} 分钟之间。</string>
   <string name="error_disclosure_required">开启自动动作前，请先阅读并确认权限说明。</string>
+  <string name="dialog_accessibility_required_title">需要无障碍服务</string>
+  <string name="dialog_accessibility_required_message">开启主控开关前，请先在 Android 无障碍设置中启用 IdleLock 触摸监控。</string>
   <string name="toast_disclosure_accepted">权限说明已确认。</string>
   <string name="toast_settings_saved">设置已保存。</string>
-  <string name="toast_settings_saved_allowlist_empty">设置已保存。请先添加视频应用，否则媒体暂停不会生效。</string>
   <string name="toast_media_permission_required">请先授予媒体通知访问权限。</string>
   <string name="toast_media_manager_unavailable">当前设备无法使用媒体会话管理器。</string>
   <string name="toast_media_sessions_unavailable">无法读取当前媒体会话。</string>
   <string name="toast_no_active_media_apps">没有发现正在播放的媒体应用。</string>
-  <string name="toast_media_apps_added">已添加 {0} 个当前媒体应用。</string>
+  <string name="toast_media_apps_blocked">已将 {0} 个当前媒体应用加入黑名单。</string>
+  <string name="toast_media_app_unblocked">已从黑名单移除。</string>
   <string name="outcome_no_lock_attempt">尚未执行锁屏。</string>
   <string name="outcome_no_media_pause">尚未执行媒体暂停判断。</string>
   <string name="outcome_screen_already_off">已跳过，因为屏幕已经熄灭。</string>
@@ -106,7 +109,7 @@
   <string name="outcome_media_sessions_unavailable">无法读取当前媒体会话。</string>
   <string name="outcome_media_listener_connected">媒体监听服务已连接。</string>
   <string name="outcome_media_listener_disconnected">媒体监听服务已断开。</string>
-  <string name="outcome_no_eligible_playback">没有发现白名单内的视频播放。</string>
+  <string name="outcome_no_eligible_playback">没有发现未被黑名单排除的活动媒体播放。</string>
   <string name="outcome_pause_attempted">已向符合条件的媒体会话发送暂停命令。</string>
 
   <string name="accessibility_service_label">IdleLock 触摸监控</string>

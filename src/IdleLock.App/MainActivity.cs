@@ -28,6 +28,8 @@ public sealed class MainActivity : Activity
         Logs
     }
 
+    private sealed record AppDisplayInfo(string Label, Drawable? Icon);
+
     private static readonly Color BackgroundColor = Color.Rgb(244, 251, 248);
     private static readonly Color SurfaceColor = Color.Rgb(255, 255, 255);
     private static readonly Color SurfaceContainerColor = Color.Rgb(232, 239, 236);
@@ -70,7 +72,7 @@ public sealed class MainActivity : Activity
     private FrameLayout? _mediaPauseToggleTrack;
     private View? _mediaPauseToggleKnob;
     private EditText? _timeoutInput;
-    private EditText? _allowListInput;
+    private LinearLayout? _videoAppBlockListContainer;
     private TextView? _protectionTitle;
     private TextView? _protectionHelper;
     private TextView? _logLockTime;
@@ -82,6 +84,8 @@ public sealed class MainActivity : Activity
     private bool _permissionDisclosureAccepted;
     private bool _idleLockEnabled;
     private bool _mediaPauseEnabled;
+    private IReadOnlyList<string> _videoAppBlockList = [];
+    private bool _isApplyingSettingsToControls;
     private Handler? _diagnosticsRefreshHandler;
     private ActionRunnable? _diagnosticsRefreshRunnable;
     private bool _diagnosticsRefreshActive;
@@ -165,7 +169,7 @@ public sealed class MainActivity : Activity
         _mediaPauseToggleTrack = null;
         _mediaPauseToggleKnob = null;
         _timeoutInput = null;
-        _allowListInput = null;
+        _videoAppBlockListContainer = null;
         _protectionTitle = null;
         _protectionHelper = null;
         _logLockTime = null;
@@ -205,7 +209,6 @@ public sealed class MainActivity : Activity
                 AddPageHeader(content, Resource.String.screen_config_title, Resource.String.header_subtitle, showMonitoringPill: false);
                 AddSetupPanel(content);
                 AddSettingsPanel(content);
-                AddBottomAction(content);
                 break;
             case MainPage.Logs:
                 AddPageHeader(content, Resource.String.screen_logs_title, Resource.String.screen_logs_subtitle, showMonitoringPill: false, chipResourceId: Resource.String.logs_recent_events);
@@ -240,7 +243,6 @@ public sealed class MainActivity : Activity
         brand.AddView(CreateText(GetString(Resource.String.app_name), 24, PrimaryColor, bold: true, letterSpacing: -0.04f), LayoutParams(left: 12));
         row.AddView(brand, LayoutParams(width: 0, weight: 1));
 
-        row.AddView(CreateIconButton(Resource.Drawable.ic_more_vert_24, PrimaryColor), LayoutParams(width: Dp(40), height: Dp(40)));
         appBar.AddView(row);
 
         var frameParams = MatchFrameLayoutParams(height: ViewGroup.LayoutParams.WrapContent);
@@ -388,7 +390,7 @@ public sealed class MainActivity : Activity
             _mediaPauseToggleTrack,
             top: 0);
 
-        _allowListInput = AddAllowListField(panel, top: 24);
+        _videoAppBlockListContainer = AddBlockListField(panel, top: 24);
 
         content.AddView(panel, LayoutParams(top: 24));
     }
@@ -412,25 +414,6 @@ public sealed class MainActivity : Activity
 
         panel.AddView(CreateText(GetString(Resource.String.logs_current_state_hint), 12, MutedTextColor), LayoutParams(top: 16));
         content.AddView(panel, LayoutParams(top: 24));
-    }
-
-    private void AddBottomAction(LinearLayout content)
-    {
-        var button = new LinearLayout(this)
-        {
-            Orientation = Orientation.Horizontal,
-            Background = CreateRoundRect(PrimaryColor, 8),
-            Clickable = true
-        };
-        button.SetGravity(GravityFlags.Center);
-        button.SetPadding(Dp(16), Dp(16), Dp(16), Dp(16));
-        button.Elevation = Dp(4);
-        button.Click += (_, _) => SaveSettings();
-
-        button.AddView(CreateIcon(Resource.Drawable.ic_save_24, Color.White, 20));
-        button.AddView(CreateText(GetString(Resource.String.action_save_settings), 18, Color.White, bold: true), LayoutParams(left: 8));
-
-        content.AddView(button, LayoutParams(top: 16));
     }
 
     private void AddBottomNav(FrameLayout frame)
@@ -552,44 +535,46 @@ public sealed class MainActivity : Activity
         var input = CreateInput(GetString(Resource.String.setting_timeout_hint), InputTypes.ClassNumber, 18, bold: true);
         input.SetMinHeight(Dp(56));
         input.SetSingleLine(true);
+        input.TextChanged += (_, _) => AutoSaveAfterInputChanged();
+        input.FocusChange += (_, args) =>
+        {
+            if (!args.HasFocus)
+            {
+                TrySaveCurrentSettings(showValidationErrors: true);
+            }
+        };
         group.AddView(input);
 
         panel.AddView(group, LayoutParams(top: top));
         return input;
     }
 
-    private EditText AddAllowListField(LinearLayout panel, int top)
+    private LinearLayout AddBlockListField(LinearLayout panel, int top)
     {
         var group = new LinearLayout(this)
         {
             Orientation = Orientation.Vertical
         };
 
-        group.AddView(CreateText(GetString(Resource.String.setting_allowlist_title), 14, MutedTextColor, bold: true), LayoutParams(bottom: 8));
-        group.AddView(CreateText(GetString(Resource.String.setting_allowlist_helper), 13, MutedTextColor), LayoutParams(bottom: 8));
+        group.AddView(CreateText(GetString(Resource.String.setting_blocklist_title), 14, MutedTextColor, bold: true), LayoutParams(bottom: 8));
+        group.AddView(CreateText(GetString(Resource.String.setting_blocklist_helper), 13, MutedTextColor), LayoutParams(bottom: 10));
 
-        var input = CreateInput(
-            GetString(Resource.String.setting_allowlist_hint),
-            InputTypes.ClassText | InputTypes.TextFlagMultiLine | InputTypes.TextFlagNoSuggestions,
-            14,
-            bold: false);
-        input.SetTypeface(Typeface.Monospace, TypefaceStyle.Normal);
-        input.Gravity = GravityFlags.Top | GravityFlags.Start;
-        input.SetSingleLine(false);
-        input.SetMinLines(3);
-        input.SetMinHeight(Dp(112));
-        group.AddView(input);
+        var list = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical
+        };
+        group.AddView(list);
 
         var actionRow = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal
         };
         actionRow.SetGravity(GravityFlags.CenterVertical);
-        actionRow.AddView(CreateSmallActionButton(GetString(Resource.String.action_add_current_media_apps), AddCurrentMediaAppsToAllowList), LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
+        actionRow.AddView(CreateSmallActionButton(GetString(Resource.String.action_add_current_media_apps), AddCurrentMediaAppsToBlockList), LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
         group.AddView(actionRow, LayoutParams(top: 10));
 
         panel.AddView(group, LayoutParams(top: top));
-        return input;
+        return list;
     }
 
     private TextView AddDiagnosticRow(LinearLayout panel, int labelResourceId, bool primaryValue = false, bool monoValue = false, bool smallValue = false)
@@ -744,14 +729,46 @@ public sealed class MainActivity : Activity
 
     private void ToggleIdleLock()
     {
-        _idleLockEnabled = !_idleLockEnabled;
+        var nextEnabled = !_idleLockEnabled;
+        if (nextEnabled && !AndroidPermissionStatus.IsAccessibilityServiceEnabled(this))
+        {
+            ShowAccessibilityRequiredDialog();
+            return;
+        }
+
+        if (nextEnabled && !_permissionDisclosureAccepted)
+        {
+            ShowMessage(GetString(Resource.String.error_disclosure_required));
+            return;
+        }
+
+        var previousEnabled = _idleLockEnabled;
+        _idleLockEnabled = nextEnabled;
         ApplyToggle(_idleLockToggleTrack, _idleLockToggleKnob, _idleLockEnabled);
+        if (!TrySaveCurrentSettings(showValidationErrors: true))
+        {
+            _idleLockEnabled = previousEnabled;
+            ApplyToggle(_idleLockToggleTrack, _idleLockToggleKnob, _idleLockEnabled);
+        }
     }
 
     private void ToggleMediaPause()
     {
-        _mediaPauseEnabled = !_mediaPauseEnabled;
+        var nextEnabled = !_mediaPauseEnabled;
+        if (nextEnabled && !_permissionDisclosureAccepted)
+        {
+            ShowMessage(GetString(Resource.String.error_disclosure_required));
+            return;
+        }
+
+        var previousEnabled = _mediaPauseEnabled;
+        _mediaPauseEnabled = nextEnabled;
         ApplyToggle(_mediaPauseToggleTrack, _mediaPauseToggleKnob, _mediaPauseEnabled);
+        if (!TrySaveCurrentSettings(showValidationErrors: true))
+        {
+            _mediaPauseEnabled = previousEnabled;
+            ApplyToggle(_mediaPauseToggleTrack, _mediaPauseToggleKnob, _mediaPauseEnabled);
+        }
     }
 
     private void ApplyToggle(FrameLayout? track, View? knob, bool enabled)
@@ -900,9 +917,143 @@ public sealed class MainActivity : Activity
         RefreshUi();
     }
 
-    private void AddCurrentMediaAppsToAllowList()
+    private void ShowAccessibilityRequiredDialog()
     {
-        if (_allowListInput is null)
+        var builder = new AlertDialog.Builder(this);
+        builder.SetTitle(GetString(Resource.String.dialog_accessibility_required_title));
+        builder.SetMessage(GetString(Resource.String.dialog_accessibility_required_message));
+        builder.SetPositiveButton(GetString(Resource.String.action_open_accessibility_settings), (_, _) =>
+            StartActivity(AndroidPermissionStatus.CreateAccessibilitySettingsIntent()));
+        builder.SetNegativeButton(Android.Resource.String.Cancel, (_, _) => { });
+        builder.Show();
+    }
+
+    private void RenderVideoAppBlockList()
+    {
+        if (_videoAppBlockListContainer is null)
+        {
+            return;
+        }
+
+        _videoAppBlockListContainer.RemoveAllViews();
+        var packageNames = _videoAppBlockList
+            .Select(PackageListParser.NormalizePackageName)
+            .Where(packageName => packageName.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (packageNames.Length == 0)
+        {
+            var emptyText = CreateText(GetString(Resource.String.setting_blocklist_empty), 14, MutedTextColor);
+            emptyText.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
+            emptyText.Background = CreateRoundRect(SurfaceContainerLowColor, 8);
+            _videoAppBlockListContainer.AddView(emptyText);
+            return;
+        }
+
+        foreach (var packageName in packageNames)
+        {
+            _videoAppBlockListContainer.AddView(CreateBlockedAppRow(packageName), LayoutParams(bottom: 8));
+        }
+    }
+
+    private LinearLayout CreateBlockedAppRow(string packageName)
+    {
+        var displayInfo = ResolveAppDisplayInfo(packageName);
+        var row = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            Background = CreateRoundRect(SurfaceContainerLowColor, 8)
+        };
+        row.SetGravity(GravityFlags.CenterVertical);
+        row.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+
+        row.AddView(CreateAppIconView(displayInfo), LayoutParams(width: Dp(44), height: Dp(44)));
+
+        var label = CreateText(displayInfo.Label, 16, TextColor, bold: true);
+        label.SetSingleLine(true);
+        label.Ellipsize = TextUtils.TruncateAt.End;
+        row.AddView(label, LayoutParams(left: 12, right: 8, width: 0, weight: 1));
+
+        row.AddView(CreateSmallActionButton(
+            GetString(Resource.String.action_remove_video_app),
+            () => RemoveVideoAppFromBlockList(packageName)), LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
+
+        return row;
+    }
+
+    private FrameLayout CreateAppIconView(AppDisplayInfo displayInfo)
+    {
+        var iconFrame = new FrameLayout(this)
+        {
+            Background = CreateRoundRect(SurfaceContainerHighColor, 8)
+        };
+
+        if (displayInfo.Icon is not null)
+        {
+            var icon = new ImageView(this);
+            icon.SetImageDrawable(displayInfo.Icon);
+            icon.SetAdjustViewBounds(true);
+            var iconParams = new FrameLayout.LayoutParams(Dp(32), Dp(32))
+            {
+                Gravity = GravityFlags.Center
+            };
+            iconFrame.AddView(icon, iconParams);
+        }
+        else
+        {
+            var fallbackIcon = CreateIcon(Resource.Drawable.ic_settings_24, MutedTextColor, 28);
+            var iconParams = new FrameLayout.LayoutParams(Dp(28), Dp(28))
+            {
+                Gravity = GravityFlags.Center
+            };
+            iconFrame.AddView(fallbackIcon, iconParams);
+        }
+
+        return iconFrame;
+    }
+
+    private AppDisplayInfo ResolveAppDisplayInfo(string packageName)
+    {
+        var packageManager = PackageManager;
+        if (packageManager is null)
+        {
+            return new AppDisplayInfo(GetString(Resource.String.setting_blocklist_unknown_app), null);
+        }
+
+        try
+        {
+            var applicationInfo = packageManager.GetApplicationInfo(packageName, 0);
+            var label = packageManager.GetApplicationLabel(applicationInfo)?.ToString();
+            var icon = packageManager.GetApplicationIcon(applicationInfo);
+            return new AppDisplayInfo(
+                string.IsNullOrWhiteSpace(label) ? GetString(Resource.String.setting_blocklist_unknown_app) : label,
+                icon);
+        }
+        catch (Exception)
+        {
+            return new AppDisplayInfo(GetString(Resource.String.setting_blocklist_unknown_app), null);
+        }
+    }
+
+    private void RemoveVideoAppFromBlockList(string packageName)
+    {
+        _videoAppBlockList = _videoAppBlockList
+            .Where(item => !string.Equals(
+                PackageListParser.NormalizePackageName(item),
+                PackageListParser.NormalizePackageName(packageName),
+                StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        RenderVideoAppBlockList();
+        TrySaveCurrentSettings(showValidationErrors: true);
+        ShowMessage(GetString(Resource.String.toast_media_app_unblocked));
+    }
+
+    private void AddCurrentMediaAppsToBlockList()
+    {
+        if (_videoAppBlockListContainer is null)
         {
             return;
         }
@@ -926,7 +1077,7 @@ public sealed class MainActivity : Activity
             packageNames = manager.GetActiveSessions(AndroidPermissionStatus.NotificationListenerComponent)
                 .Select(controller => controller.PackageName)
                 .Where(packageName => !string.IsNullOrWhiteSpace(packageName))
-                .Select(AllowListParser.NormalizePackageName)
+                .Select(PackageListParser.NormalizePackageName)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Order(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
@@ -943,62 +1094,87 @@ public sealed class MainActivity : Activity
             return;
         }
 
-        var existing = AllowListParser.Parse(_allowListInput.Text);
+        var existing = _videoAppBlockList;
         var merged = existing
             .Concat(packageNames)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        _allowListInput.Text = AllowListParser.Serialize(merged);
-        ShowMessage(string.Format(GetString(Resource.String.toast_media_apps_added), packageNames.Count));
+        _videoAppBlockList = merged;
+        RenderVideoAppBlockList();
+        TrySaveCurrentSettings(showValidationErrors: true);
+        ShowMessage(string.Format(GetString(Resource.String.toast_media_apps_blocked), packageNames.Count));
     }
 
-    private void SaveSettings()
+    private void AutoSaveAfterInputChanged()
     {
-        if (_settingsStore is null || _timeoutInput is null || _allowListInput is null)
+        if (_isApplyingSettingsToControls)
         {
             return;
         }
 
-        if (!int.TryParse(_timeoutInput.Text, out var timeoutMinutes))
+        TrySaveCurrentSettings(showValidationErrors: false);
+    }
+
+    private bool TrySaveCurrentSettings(bool showValidationErrors)
+    {
+        if (_settingsStore is null)
         {
-            ShowMessage(GetString(Resource.String.error_timeout_number));
-            return;
+            return false;
         }
 
-        var validation = IdleLockSettings.ValidateTimeoutMinutes(timeoutMinutes);
-        if (!validation.IsValid)
+        var currentSettings = _settingsStore.Load();
+        var timeoutMinutes = currentSettings.TimeoutMinutes;
+        if (_timeoutInput is not null)
         {
-            ShowMessage(string.Format(
-                GetString(Resource.String.error_timeout_range),
-                IdleLockSettings.MinimumTimeoutMinutes,
-                IdleLockSettings.MaximumTimeoutMinutes));
-            return;
+            if (!int.TryParse(_timeoutInput.Text, out timeoutMinutes))
+            {
+                if (showValidationErrors)
+                {
+                    ShowMessage(GetString(Resource.String.error_timeout_number));
+                }
+
+                return false;
+            }
+
+            var validation = IdleLockSettings.ValidateTimeoutMinutes(timeoutMinutes);
+            if (!validation.IsValid)
+            {
+                if (showValidationErrors)
+                {
+                    ShowMessage(string.Format(
+                        GetString(Resource.String.error_timeout_range),
+                        IdleLockSettings.MinimumTimeoutMinutes,
+                        IdleLockSettings.MaximumTimeoutMinutes));
+                }
+
+                return false;
+            }
         }
 
         if ((_idleLockEnabled || _mediaPauseEnabled) && !_permissionDisclosureAccepted)
         {
-            ShowMessage(GetString(Resource.String.error_disclosure_required));
-            return;
+            if (showValidationErrors)
+            {
+                ShowMessage(GetString(Resource.String.error_disclosure_required));
+            }
+
+            return false;
         }
 
-        var settings = _settingsStore.Load() with
+        var settings = currentSettings with
         {
             PermissionDisclosureAccepted = _permissionDisclosureAccepted,
             IdleLockEnabled = _idleLockEnabled,
             TimeoutMinutes = timeoutMinutes,
             MediaPauseEnabled = _mediaPauseEnabled,
-            VideoAppAllowList = AllowListParser.Parse(_allowListInput.Text)
+            VideoAppBlockList = PackageListParser.Parse(PackageListParser.Serialize(_videoAppBlockList))
         };
 
         _settingsStore.Save(settings);
-        HideKeyboard();
-        var savedMessage = settings.MediaPauseEnabled && settings.VideoAppAllowList.Count == 0
-            ? GetString(Resource.String.toast_settings_saved_allowlist_empty)
-            : GetString(Resource.String.toast_settings_saved);
-        ShowMessage(savedMessage);
-        RefreshUi();
+        RefreshDiagnosticsUi(settings);
+        return true;
     }
 
     private void RefreshUi()
@@ -1013,21 +1189,26 @@ public sealed class MainActivity : Activity
         _permissionDisclosureAccepted = settings.PermissionDisclosureAccepted;
         _idleLockEnabled = settings.IdleLockEnabled;
         _mediaPauseEnabled = settings.MediaPauseEnabled;
+        _videoAppBlockList = settings.VideoAppBlockList;
 
         UpdateDisclosureStatus(settings);
         ApplyToggle(_idleLockToggleTrack, _idleLockToggleKnob, _idleLockEnabled);
         ApplyToggle(_mediaPauseToggleTrack, _mediaPauseToggleKnob, _mediaPauseEnabled);
 
-        if (_timeoutInput is not null)
+        _isApplyingSettingsToControls = true;
+        try
         {
-            _timeoutInput.Text = settings.TimeoutMinutes.ToString();
+            if (_timeoutInput is not null)
+            {
+                _timeoutInput.Text = settings.TimeoutMinutes.ToString();
+            }
+        }
+        finally
+        {
+            _isApplyingSettingsToControls = false;
         }
 
-        if (_allowListInput is not null)
-        {
-            _allowListInput.Text = AllowListParser.Serialize(settings.VideoAppAllowList);
-        }
-
+        RenderVideoAppBlockList();
         RefreshDiagnosticsUi(settings);
     }
 
@@ -1058,13 +1239,13 @@ public sealed class MainActivity : Activity
             : GetString(Resource.String.diagnostics_screen_off));
         SetText(_lastTouchValue, FormatInstant(diagnostics.LastTouchAt));
         SetText(_touchCountValue, diagnostics.TouchEventCount.ToString("N0"));
-        SetText(_lastLockValue, LocalizeOutcome(diagnostics.LastLockOutcome));
-        SetText(_lastMediaPauseValue, LocalizeOutcome(diagnostics.LastMediaPauseOutcome));
+        SetText(_lastLockValue, LocalizeLockOutcome(diagnostics.LastLockOutcome));
+        SetText(_lastMediaPauseValue, LocalizeMediaPauseOutcome(diagnostics.LastMediaPauseOutcome));
 
         SetText(_logLockTime, FormatInstant(diagnostics.LastLockAttemptAt));
-        SetText(_logLockDetail, LocalizeOutcome(diagnostics.LastLockOutcome));
+        SetText(_logLockDetail, LocalizeLockOutcome(diagnostics.LastLockOutcome));
         SetText(_logMediaTime, FormatInstant(diagnostics.LastMediaPauseAt));
-        SetText(_logMediaDetail, LocalizeOutcome(diagnostics.LastMediaPauseOutcome));
+        SetText(_logMediaDetail, LocalizeMediaPauseOutcome(diagnostics.LastMediaPauseOutcome));
         SetText(_logTouchTime, FormatInstant(diagnostics.LastTouchAt));
         SetText(_logTouchDetail, diagnostics.LastTouchAt is null
             ? GetString(Resource.String.diagnostics_never)
@@ -1129,8 +1310,8 @@ public sealed class MainActivity : Activity
     private void UpdateProtectionStatus(IdleLockSettings settings, IdleLockDiagnostics diagnostics, bool accessibilityEnabled)
     {
         var monitoringFresh = IsMonitoringFresh(diagnostics);
-        var lockFailed = diagnostics.LastLockOutcome == "Lock action failed or is unsupported on this device.";
-        var lockVerified = diagnostics.LastLockOutcome.StartsWith("Lock action sent after ", StringComparison.Ordinal);
+        var lockFailed = diagnostics.LastLockOutcome.Code == LockOutcomeCode.ActionFailedOrUnsupported;
+        var lockVerified = diagnostics.LastLockOutcome.Code == LockOutcomeCode.ActionSent;
 
         string title;
         string helper;
@@ -1208,46 +1389,33 @@ public sealed class MainActivity : Activity
         actionButton.Background = CreateRoundRect(enabled ? Color.Transparent : SecondaryContainerColor, 8);
     }
 
-    private string LocalizeOutcome(string outcome)
+    private string LocalizeLockOutcome(LockOutcome outcome)
     {
-        var localized = outcome switch
+        return outcome.Code switch
         {
-            "No lock attempt has run." => GetString(Resource.String.outcome_no_lock_attempt),
-            "No media pause decision has run." => GetString(Resource.String.outcome_no_media_pause),
-            "Skipped because the screen is already off." => GetString(Resource.String.outcome_screen_already_off),
-            "Lock action failed or is unsupported on this device." => GetString(Resource.String.outcome_lock_failed),
-            "Skipped because media pause is disabled." => GetString(Resource.String.outcome_media_disabled),
-            "Skipped because notification listener access is not granted." => GetString(Resource.String.outcome_media_permission_missing),
-            "Skipped because MediaSessionManager is unavailable." => GetString(Resource.String.outcome_media_manager_unavailable),
-            "Notification listener connected." => GetString(Resource.String.outcome_media_listener_connected),
-            "Notification listener disconnected." => GetString(Resource.String.outcome_media_listener_disconnected),
-            "No pause attempted: Disabled." => GetString(Resource.String.outcome_media_disabled),
-            "No pause attempted: MissingPermission." => GetString(Resource.String.outcome_media_permission_missing),
-            "No pause attempted: NoEligiblePlayback." => GetString(Resource.String.outcome_no_eligible_playback),
-            _ => outcome
+            LockOutcomeCode.NoAttempt => GetString(Resource.String.outcome_no_lock_attempt),
+            LockOutcomeCode.ScreenAlreadyOff => GetString(Resource.String.outcome_screen_already_off),
+            LockOutcomeCode.ActionFailedOrUnsupported => GetString(Resource.String.outcome_lock_failed),
+            LockOutcomeCode.ActionSent => GetString(Resource.String.outcome_lock_sent),
+            _ => outcome.Detail ?? GetString(Resource.String.outcome_no_lock_attempt)
         };
+    }
 
-        if (localized != outcome)
+    private string LocalizeMediaPauseOutcome(MediaPauseOutcome outcome)
+    {
+        return outcome.Code switch
         {
-            return localized;
-        }
-
-        if (outcome.StartsWith("Lock action sent after ", StringComparison.Ordinal))
-        {
-            return GetString(Resource.String.outcome_lock_sent);
-        }
-
-        if (outcome.StartsWith("Pause attempted for ", StringComparison.Ordinal))
-        {
-            return GetString(Resource.String.outcome_pause_attempted);
-        }
-
-        if (outcome.StartsWith("Skipped because active media sessions could not be read:", StringComparison.Ordinal))
-        {
-            return GetString(Resource.String.outcome_media_sessions_unavailable);
-        }
-
-        return outcome;
+            MediaPauseOutcomeCode.NoDecision => GetString(Resource.String.outcome_no_media_pause),
+            MediaPauseOutcomeCode.Disabled => GetString(Resource.String.outcome_media_disabled),
+            MediaPauseOutcomeCode.MissingPermission => GetString(Resource.String.outcome_media_permission_missing),
+            MediaPauseOutcomeCode.ManagerUnavailable => GetString(Resource.String.outcome_media_manager_unavailable),
+            MediaPauseOutcomeCode.SessionsUnavailable => GetString(Resource.String.outcome_media_sessions_unavailable),
+            MediaPauseOutcomeCode.NoEligiblePlayback => GetString(Resource.String.outcome_no_eligible_playback),
+            MediaPauseOutcomeCode.PauseAttempted => GetString(Resource.String.outcome_pause_attempted),
+            MediaPauseOutcomeCode.ListenerConnected => GetString(Resource.String.outcome_media_listener_connected),
+            MediaPauseOutcomeCode.ListenerDisconnected => GetString(Resource.String.outcome_media_listener_disconnected),
+            _ => outcome.Detail ?? GetString(Resource.String.outcome_no_media_pause)
+        };
     }
 
     private static bool IsMonitoringFresh(IdleLockDiagnostics diagnostics)
