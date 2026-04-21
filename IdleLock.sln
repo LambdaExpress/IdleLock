@@ -1,0 +1,33 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IdleLock.Core", "src\IdleLock.Core\IdleLock.Core.csproj", "{B5B710C7-3B7F-4BC6-A59B-7310E44E33C6}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IdleLock.App", "src\IdleLock.App\IdleLock.App.csproj", "{77716C40-71A8-46FE-B973-28742725E7A8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IdleLock.Tests", "tests\IdleLock.Tests\IdleLock.Tests.csproj", "{B9C92283-B719-49E7-9091-7F3F5837F0BB}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B5B710C7-3B7F-4BC6-A59B-7310E44E33C6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B5B710C7-3B7F-4BC6-A59B-7310E44E33C6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B5B710C7-3B7F-4BC6-A59B-7310E44E33C6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B5B710C7-3B7F-4BC6-A59B-7310E44E33C6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{77716C40-71A8-46FE-B973-28742725E7A8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{77716C40-71A8-46FE-B973-28742725E7A8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{77716C40-71A8-46FE-B973-28742725E7A8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{77716C40-71A8-46FE-B973-28742725E7A8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B9C92283-B719-49E7-9091-7F3F5837F0BB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B9C92283-B719-49E7-9091-7F3F5837F0BB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B9C92283-B719-49E7-9091-7F3F5837F0BB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B9C92283-B719-49E7-9091-7F3F5837F0BB}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

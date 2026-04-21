@@ -1,0 +1,48 @@
+namespace IdleLock.Core.Settings;
+
+public sealed record IdleLockSettings
+{
+    public const int MinimumTimeoutMinutes = 1;
+    public const int MaximumTimeoutMinutes = 120;
+    public const int DefaultTimeoutMinutes = 5;
+
+    public static IdleLockSettings Defaults { get; } = new();
+
+    public bool IdleLockEnabled { get; init; } = true;
+    public int TimeoutMinutes { get; init; } = DefaultTimeoutMinutes;
+    public bool MediaPauseEnabled { get; init; } = true;
+    public IReadOnlyList<string> VideoAppAllowList { get; init; } = [];
+
+    public static TimeoutValidation ValidateTimeoutMinutes(int timeoutMinutes)
+    {
+        if (timeoutMinutes < MinimumTimeoutMinutes)
+        {
+            return new TimeoutValidation(false, $"Timeout must be at least {MinimumTimeoutMinutes} minute.");
+        }
+
+        if (timeoutMinutes > MaximumTimeoutMinutes)
+        {
+            return new TimeoutValidation(false, $"Timeout must be no more than {MaximumTimeoutMinutes} minutes.");
+        }
+
+        return new TimeoutValidation(true, null);
+    }
+
+    public IdleLockSettings WithValidatedTimeout(int timeoutMinutes)
+    {
+        var validation = ValidateTimeoutMinutes(timeoutMinutes);
+        if (!validation.IsValid)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeoutMinutes), validation.ErrorMessage);
+        }
+
+        return this with { TimeoutMinutes = timeoutMinutes };
+    }
+
+    public IdleLockSettings WithVideoAppAllowList(string? allowListText)
+    {
+        return this with { VideoAppAllowList = AllowListParser.Parse(allowListText) };
+    }
+}
+
+public readonly record struct TimeoutValidation(bool IsValid, string? ErrorMessage);

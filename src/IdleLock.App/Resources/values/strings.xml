@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">IdleLock</string>
+  <string name="accessibility_service_label">IdleLock touch monitor</string>
+  <string name="accessibility_service_summary">Locks the screen after a configured period without touch input.</string>
+  <string name="accessibility_service_description">IdleLock observes touch interaction events, detects screen-on idle time, and locks the screen when the configured timeout elapses.</string>
+  <string name="notification_listener_label">IdleLock media access</string>
+</resources>
