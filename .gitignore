@@ -6,3 +6,5 @@ obj/
 *.binlog
 openspec/
 docs/
+.stitch/
+.serena/

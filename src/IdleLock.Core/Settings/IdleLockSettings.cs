@@ -8,9 +8,10 @@ public sealed record IdleLockSettings
 
     public static IdleLockSettings Defaults { get; } = new();
 
-    public bool IdleLockEnabled { get; init; } = true;
+    public bool PermissionDisclosureAccepted { get; init; }
+    public bool IdleLockEnabled { get; init; }
     public int TimeoutMinutes { get; init; } = DefaultTimeoutMinutes;
-    public bool MediaPauseEnabled { get; init; } = true;
+    public bool MediaPauseEnabled { get; init; }
     public IReadOnlyList<string> VideoAppAllowList { get; init; } = [];
 
     public static TimeoutValidation ValidateTimeoutMinutes(int timeoutMinutes)

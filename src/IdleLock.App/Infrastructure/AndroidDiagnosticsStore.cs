@@ -7,6 +7,7 @@ public sealed class AndroidDiagnosticsStore
 {
     private const string PreferencesName = "idlelock.diagnostics";
     private const string LastTouchAtKey = "last_touch_at";
+    private const string LastMonitoringHeartbeatAtKey = "last_monitoring_heartbeat_at";
     private const string LastLockAttemptAtKey = "last_lock_attempt_at";
     private const string LastLockOutcomeKey = "last_lock_outcome";
     private const string LastMediaPauseAtKey = "last_media_pause_at";
@@ -28,6 +29,7 @@ public sealed class AndroidDiagnosticsStore
         return new IdleLockDiagnostics
         {
             LastTouchAt = ReadInstant(preferences, LastTouchAtKey),
+            LastMonitoringHeartbeatAt = ReadInstant(preferences, LastMonitoringHeartbeatAtKey),
             LastLockAttemptAt = ReadInstant(preferences, LastLockAttemptAtKey),
             LastLockOutcome = preferences.GetString(LastLockOutcomeKey, "No lock attempt has run.")!,
             LastMediaPauseAt = ReadInstant(preferences, LastMediaPauseAtKey),
@@ -53,6 +55,20 @@ public sealed class AndroidDiagnosticsStore
     {
         var editor = Preferences.Edit()!;
         editor.PutBoolean(MonitoringActiveKey, active);
+        if (active)
+        {
+            editor.PutLong(LastMonitoringHeartbeatAtKey, Now());
+        }
+
+        editor.Apply();
+    }
+
+    public void RecordMonitoringHeartbeat(bool screenOn)
+    {
+        var editor = Preferences.Edit()!;
+        editor.PutBoolean(MonitoringActiveKey, true);
+        editor.PutBoolean(ScreenOnKey, screenOn);
+        editor.PutLong(LastMonitoringHeartbeatAtKey, Now());
         editor.Apply();
     }
 

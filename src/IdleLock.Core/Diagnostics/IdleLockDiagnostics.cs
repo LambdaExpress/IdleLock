@@ -3,6 +3,7 @@ namespace IdleLock.Core.Diagnostics;
 public sealed record IdleLockDiagnostics
 {
     public DateTimeOffset? LastTouchAt { get; init; }
+    public DateTimeOffset? LastMonitoringHeartbeatAt { get; init; }
     public DateTimeOffset? LastLockAttemptAt { get; init; }
     public string LastLockOutcome { get; init; } = "No lock attempt has run.";
     public DateTimeOffset? LastMediaPauseAt { get; init; }

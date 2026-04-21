@@ -6,6 +6,7 @@ namespace IdleLock.App.Infrastructure;
 public sealed class AndroidIdleLockSettingsStore : IIdleLockSettingsStore
 {
     private const string PreferencesName = "idlelock.settings";
+    private const string PermissionDisclosureAcceptedKey = "permission_disclosure_accepted";
     private const string IdleLockEnabledKey = "idle_lock_enabled";
     private const string TimeoutMinutesKey = "timeout_minutes";
     private const string MediaPauseEnabledKey = "media_pause_enabled";
@@ -24,6 +25,7 @@ public sealed class AndroidIdleLockSettingsStore : IIdleLockSettingsStore
         var defaults = IdleLockSettings.Defaults;
         return defaults with
         {
+            PermissionDisclosureAccepted = preferences.GetBoolean(PermissionDisclosureAcceptedKey, defaults.PermissionDisclosureAccepted),
             IdleLockEnabled = preferences.GetBoolean(IdleLockEnabledKey, defaults.IdleLockEnabled),
             TimeoutMinutes = preferences.GetInt(TimeoutMinutesKey, defaults.TimeoutMinutes),
             MediaPauseEnabled = preferences.GetBoolean(MediaPauseEnabledKey, defaults.MediaPauseEnabled),
@@ -40,6 +42,7 @@ public sealed class AndroidIdleLockSettingsStore : IIdleLockSettingsStore
         }
 
         var editor = Preferences.Edit()!;
+        editor.PutBoolean(PermissionDisclosureAcceptedKey, settings.PermissionDisclosureAccepted);
         editor.PutBoolean(IdleLockEnabledKey, settings.IdleLockEnabled);
         editor.PutInt(TimeoutMinutesKey, settings.TimeoutMinutes);
         editor.PutBoolean(MediaPauseEnabledKey, settings.MediaPauseEnabled);

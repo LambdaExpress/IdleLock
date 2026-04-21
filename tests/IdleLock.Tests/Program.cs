@@ -4,6 +4,7 @@ using IdleLock.Core.Settings;
 
 var tests = new (string Name, Action Body)[]
 {
+    ("defaults require explicit opt-in", DefaultsRequireExplicitOptIn),
     ("timeout validation rejects out-of-range values", TimeoutValidationRejectsInvalidValues),
     ("idle policy waits until timeout", IdlePolicyWaitsUntilTimeout),
     ("idle policy locks when timeout elapses", IdlePolicyLocksWhenTimeoutElapses),
@@ -38,9 +39,16 @@ static void TimeoutValidationRejectsInvalidValues()
     AssertTrue(IdleLockSettings.ValidateTimeoutMinutes(IdleLockSettings.MinimumTimeoutMinutes).IsValid);
 }
 
+static void DefaultsRequireExplicitOptIn()
+{
+    AssertFalse(IdleLockSettings.Defaults.PermissionDisclosureAccepted);
+    AssertFalse(IdleLockSettings.Defaults.IdleLockEnabled);
+    AssertFalse(IdleLockSettings.Defaults.MediaPauseEnabled);
+}
+
 static void IdlePolicyWaitsUntilTimeout()
 {
-    var settings = IdleLockSettings.Defaults with { TimeoutMinutes = 5 };
+    var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 5 };
     var evaluation = IdleLockPolicy.Evaluate(settings, true, true, 240_000, 0);
     AssertFalse(evaluation.ShouldLock);
     AssertEqual(LockDecisionReason.TimeoutNotElapsed, evaluation.Reason);
@@ -48,7 +56,7 @@ static void IdlePolicyWaitsUntilTimeout()
 
 static void IdlePolicyLocksWhenTimeoutElapses()
 {
-    var settings = IdleLockSettings.Defaults with { TimeoutMinutes = 5 };
+    var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 5 };
     var evaluation = IdleLockPolicy.Evaluate(settings, true, true, 300_000, 0);
     AssertTrue(evaluation.ShouldLock);
     AssertEqual(LockDecisionReason.ReadyToLock, evaluation.Reason);
@@ -57,7 +65,7 @@ static void IdlePolicyLocksWhenTimeoutElapses()
 static void ActivityTrackerResetsTouchAndScreenState()
 {
     var tracker = new IdleActivityTracker();
-    var settings = IdleLockSettings.Defaults with { TimeoutMinutes = 1 };
+    var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 1 };
 
     tracker.Start(0, screenOn: true);
     tracker.RecordTouch(30_000);
@@ -93,6 +101,7 @@ static void MediaPlannerSkipsAudioOnlyPlayback()
 {
     var settings = IdleLockSettings.Defaults with
     {
+        MediaPauseEnabled = true,
         VideoAppAllowList = AllowListParser.Parse("com.video.app")
     };
 
@@ -109,6 +118,7 @@ static void MediaPlannerSelectsAllowlistedPlayingSession()
 {
     var settings = IdleLockSettings.Defaults with
     {
+        MediaPauseEnabled = true,
         VideoAppAllowList = AllowListParser.Parse("com.video.app")
     };
 
@@ -129,7 +139,7 @@ static void MediaPlannerSelectsAllowlistedPlayingSession()
 static void MediaPlannerRequiresAccess()
 {
     var plan = MediaPausePlanner.Plan(
-        IdleLockSettings.Defaults,
+        IdleLockSettings.Defaults with { MediaPauseEnabled = true },
         mediaAccessGranted: false,
         [new MediaSessionSnapshot("com.video.app", IsPlaying: true, MetadataIndicatesVideo: true)]);
 

@@ -1,9 +1,15 @@
 using Android.App;
+using Android.Content;
+using Android.Graphics;
+using Android.Graphics.Drawables;
+using Android.Media.Session;
 using Android.OS;
+using Android.Text;
 using Android.Views;
 using Android.Views.InputMethods;
 using Android.Widget;
 using IdleLock.App.Infrastructure;
+using IdleLock.App.Services;
 using IdleLock.Core.Diagnostics;
 using IdleLock.Core.Settings;
 
@@ -12,14 +18,73 @@ namespace IdleLock.App;
 [Activity(Label = "IdleLock", MainLauncher = true, Exported = true)]
 public sealed class MainActivity : Activity
 {
+    private const long DiagnosticsRefreshIntervalMilliseconds = 1_000;
+    private const long MonitoringStaleAfterMilliseconds = 90_000;
+
+    private enum MainPage
+    {
+        Status,
+        Config,
+        Logs
+    }
+
+    private static readonly Color BackgroundColor = Color.Rgb(244, 251, 248);
+    private static readonly Color SurfaceColor = Color.Rgb(255, 255, 255);
+    private static readonly Color SurfaceContainerColor = Color.Rgb(232, 239, 236);
+    private static readonly Color SurfaceContainerLowColor = Color.Rgb(238, 245, 242);
+    private static readonly Color SurfaceContainerHighColor = Color.Rgb(227, 234, 231);
+    private static readonly Color SurfaceVariantColor = Color.Rgb(221, 228, 225);
+    private static readonly Color PrimaryColor = Color.Rgb(0, 81, 74);
+    private static readonly Color PrimaryContainerColor = Color.Rgb(18, 107, 98);
+    private static readonly Color OnPrimaryContainerColor = Color.Rgb(155, 233, 221);
+    private static readonly Color SecondaryContainerColor = Color.Rgb(147, 189, 255);
+    private static readonly Color OnSecondaryContainerColor = Color.Rgb(24, 76, 134);
+    private static readonly Color ErrorColor = Color.Rgb(186, 26, 26);
+    private static readonly Color TextColor = Color.Rgb(22, 29, 27);
+    private static readonly Color MutedTextColor = Color.Rgb(63, 73, 71);
+    private static readonly Color OutlineColor = Color.Rgb(111, 121, 119);
+
     private AndroidIdleLockSettingsStore? _settingsStore;
     private AndroidDiagnosticsStore? _diagnosticsStore;
-    private TextView? _permissionStatus;
-    private TextView? _diagnosticsStatus;
-    private Switch? _idleLockSwitch;
-    private Switch? _mediaPauseSwitch;
+    private FrameLayout? _contentHost;
+    private LinearLayout? _bottomNav;
+    private MainPage _selectedPage = MainPage.Config;
+    private LinearLayout? _monitoringStatusPill;
+    private View? _monitoringStatusDot;
+    private TextView? _monitoringStatusText;
+    private TextView? _disclosureStatusText;
+    private TextView? _disclosureActionButton;
+    private TextView? _accessibilityStatusText;
+    private TextView? _accessibilityActionButton;
+    private TextView? _mediaStatusText;
+    private TextView? _mediaActionButton;
+    private TextView? _monitoringValue;
+    private TextView? _heartbeatValue;
+    private TextView? _screenValue;
+    private TextView? _lastTouchValue;
+    private TextView? _touchCountValue;
+    private TextView? _lastLockValue;
+    private TextView? _lastMediaPauseValue;
+    private FrameLayout? _idleLockToggleTrack;
+    private View? _idleLockToggleKnob;
+    private FrameLayout? _mediaPauseToggleTrack;
+    private View? _mediaPauseToggleKnob;
     private EditText? _timeoutInput;
     private EditText? _allowListInput;
+    private TextView? _protectionTitle;
+    private TextView? _protectionHelper;
+    private TextView? _logLockTime;
+    private TextView? _logLockDetail;
+    private TextView? _logMediaTime;
+    private TextView? _logMediaDetail;
+    private TextView? _logTouchTime;
+    private TextView? _logTouchDetail;
+    private bool _permissionDisclosureAccepted;
+    private bool _idleLockEnabled;
+    private bool _mediaPauseEnabled;
+    private Handler? _diagnosticsRefreshHandler;
+    private ActionRunnable? _diagnosticsRefreshRunnable;
+    private bool _diagnosticsRefreshActive;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -27,6 +92,8 @@ public sealed class MainActivity : Activity
 
         _settingsStore = new AndroidIdleLockSettingsStore(this);
         _diagnosticsStore = new AndroidDiagnosticsStore(this);
+        _diagnosticsRefreshHandler = new Handler(Looper.MainLooper!);
+        _diagnosticsRefreshRunnable = new ActionRunnable(RefreshDiagnosticsUiAndScheduleNext);
 
         SetContentView(BuildContentView());
         RefreshUi();
@@ -35,117 +102,902 @@ public sealed class MainActivity : Activity
     protected override void OnResume()
     {
         base.OnResume();
+        _diagnosticsRefreshActive = true;
         RefreshUi();
+        ScheduleDiagnosticsRefresh();
+    }
+
+    protected override void OnPause()
+    {
+        _diagnosticsRefreshActive = false;
+        StopDiagnosticsRefresh();
+        base.OnPause();
     }
 
     private View BuildContentView()
     {
-        var scrollView = new ScrollView(this);
-        var root = new LinearLayout(this)
+        var frame = new FrameLayout(this);
+        frame.SetBackgroundColor(BackgroundColor);
+
+        _contentHost = new FrameLayout(this);
+        frame.AddView(_contentHost, MatchFrameLayoutParams());
+        AddTopAppBar(frame);
+        AddBottomNav(frame);
+        RenderSelectedPage();
+
+        return frame;
+    }
+
+    private void RenderSelectedPage()
+    {
+        if (_contentHost is null)
+        {
+            return;
+        }
+
+        ResetContentReferences();
+        _contentHost.RemoveAllViews();
+        _contentHost.AddView(BuildScrollableContent(_selectedPage), MatchFrameLayoutParams());
+        RenderBottomNav();
+        RefreshUi();
+    }
+
+    private void ResetContentReferences()
+    {
+        _monitoringStatusPill = null;
+        _monitoringStatusDot = null;
+        _monitoringStatusText = null;
+        _disclosureStatusText = null;
+        _disclosureActionButton = null;
+        _accessibilityStatusText = null;
+        _accessibilityActionButton = null;
+        _mediaStatusText = null;
+        _mediaActionButton = null;
+        _monitoringValue = null;
+        _heartbeatValue = null;
+        _screenValue = null;
+        _lastTouchValue = null;
+        _touchCountValue = null;
+        _lastLockValue = null;
+        _lastMediaPauseValue = null;
+        _idleLockToggleTrack = null;
+        _idleLockToggleKnob = null;
+        _mediaPauseToggleTrack = null;
+        _mediaPauseToggleKnob = null;
+        _timeoutInput = null;
+        _allowListInput = null;
+        _protectionTitle = null;
+        _protectionHelper = null;
+        _logLockTime = null;
+        _logLockDetail = null;
+        _logMediaTime = null;
+        _logMediaDetail = null;
+        _logTouchTime = null;
+        _logTouchDetail = null;
+    }
+
+    private ScrollView BuildScrollableContent(MainPage page)
+    {
+        var scrollView = new ScrollView(this)
+        {
+            FillViewport = true
+        };
+        scrollView.SetBackgroundColor(BackgroundColor);
+
+        var content = new LinearLayout(this)
         {
             Orientation = Orientation.Vertical
         };
-        root.SetPadding(32, 32, 32, 32);
-        scrollView.AddView(root);
+        content.SetPadding(Dp(16), Dp(104), Dp(16), Dp(100));
 
-        var title = new TextView(this)
+        scrollView.AddView(content, new ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            ViewGroup.LayoutParams.WrapContent));
+
+        switch (page)
         {
-            Text = "IdleLock",
-            TextSize = 28
-        };
-        root.AddView(title);
-
-        _permissionStatus = AddText(root, string.Empty);
-        _diagnosticsStatus = AddText(root, string.Empty);
-
-        _idleLockSwitch = new Switch(this)
-        {
-            Text = "Enable idle lock"
-        };
-        root.AddView(_idleLockSwitch);
-
-        _timeoutInput = new EditText(this)
-        {
-            Hint = "Timeout minutes",
-            InputType = Android.Text.InputTypes.ClassNumber
-        };
-        root.AddView(_timeoutInput);
-
-        _mediaPauseSwitch = new Switch(this)
-        {
-            Text = "Pause video before locking"
-        };
-        root.AddView(_mediaPauseSwitch);
-
-        _allowListInput = new EditText(this)
-        {
-            Hint = "Video app package allowlist, comma separated",
-            Gravity = GravityFlags.Top
-        };
-        _allowListInput.SetMinLines(2);
-        root.AddView(_allowListInput);
-
-        AddButton(root, "Save settings", SaveSettings);
-        AddButton(root, "Open accessibility settings", () => StartActivity(AndroidPermissionStatus.CreateAccessibilitySettingsIntent()));
-        AddButton(root, "Open notification listener settings", () => StartActivity(AndroidPermissionStatus.CreateNotificationListenerSettingsIntent()));
+            case MainPage.Status:
+                AddPageHeader(content, Resource.String.screen_status_title, Resource.String.screen_status_subtitle, showMonitoringPill: true);
+                AddProtectionStatusPanel(content);
+                AddReadinessPanel(content);
+                break;
+            case MainPage.Config:
+                AddPageHeader(content, Resource.String.screen_config_title, Resource.String.header_subtitle, showMonitoringPill: false);
+                AddSetupPanel(content);
+                AddSettingsPanel(content);
+                AddBottomAction(content);
+                break;
+            case MainPage.Logs:
+                AddPageHeader(content, Resource.String.screen_logs_title, Resource.String.screen_logs_subtitle, showMonitoringPill: false, chipResourceId: Resource.String.logs_recent_events);
+                AddLogsTimelinePanel(content);
+                break;
+        }
 
         return scrollView;
     }
 
-    private static TextView AddText(LinearLayout root, string text)
+    private void AddTopAppBar(FrameLayout frame)
     {
-        var textView = new TextView(root.Context)
+        var appBar = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            Background = CreateRoundRect(BackgroundColor, 0)
+        };
+        appBar.SetPadding(Dp(24), Dp(32), Dp(24), Dp(16));
+
+        var row = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+        row.SetGravity(GravityFlags.CenterVertical);
+
+        var brand = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+        brand.SetGravity(GravityFlags.CenterVertical);
+        brand.AddView(CreateIcon(Resource.Drawable.ic_shield_24, PrimaryColor, 24));
+        brand.AddView(CreateText(GetString(Resource.String.app_name), 24, PrimaryColor, bold: true, letterSpacing: -0.04f), LayoutParams(left: 12));
+        row.AddView(brand, LayoutParams(width: 0, weight: 1));
+
+        row.AddView(CreateIconButton(Resource.Drawable.ic_more_vert_24, PrimaryColor), LayoutParams(width: Dp(40), height: Dp(40)));
+        appBar.AddView(row);
+
+        var frameParams = MatchFrameLayoutParams(height: ViewGroup.LayoutParams.WrapContent);
+        frameParams.Gravity = GravityFlags.Top;
+        frame.AddView(appBar, frameParams);
+    }
+
+    private void AddPageHeader(
+        LinearLayout content,
+        int titleResourceId,
+        int subtitleResourceId,
+        bool showMonitoringPill,
+        int? chipResourceId = null)
+    {
+        var section = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical
+        };
+        section.SetPadding(Dp(8), 0, Dp(8), 0);
+
+        section.AddView(CreateText(GetString(titleResourceId), 44, TextColor, bold: true, letterSpacing: -0.02f));
+
+        var metaRow = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+        metaRow.SetGravity(GravityFlags.CenterVertical);
+        metaRow.AddView(CreateText(GetString(subtitleResourceId), 16, MutedTextColor, letterSpacing: 0.03f), LayoutParams(width: 0, right: 12, weight: 1));
+
+        if (showMonitoringPill)
+        {
+            _monitoringStatusPill = CreateMonitoringPill();
+            metaRow.AddView(_monitoringStatusPill, LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
+        }
+        else if (chipResourceId.HasValue)
+        {
+            metaRow.AddView(CreateStaticPill(GetString(chipResourceId.Value)), LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
+        }
+
+        section.AddView(metaRow, LayoutParams(top: 12));
+        content.AddView(section);
+    }
+
+    private void AddProtectionStatusPanel(LinearLayout content)
+    {
+        var panel = CreatePanel(SurfaceColor, elevationDp: 2);
+        panel.AddView(CreateSectionLabel(GetString(Resource.String.section_protection_status), PrimaryColor), LayoutParams(bottom: 16));
+
+        _protectionTitle = CreateText(string.Empty, 20, TextColor, bold: true);
+        panel.AddView(_protectionTitle);
+
+        _protectionHelper = CreateText(string.Empty, 14, MutedTextColor);
+        panel.AddView(_protectionHelper, LayoutParams(top: 4, bottom: 4));
+
+        content.AddView(panel, LayoutParams(top: 24));
+    }
+
+    private void AddReadinessPanel(LinearLayout content)
+    {
+        var panel = CreatePanel(SurfaceColor, elevationDp: 2);
+        panel.AddView(CreateSectionLabel(GetString(Resource.String.section_system_readiness), PrimaryColor), LayoutParams(bottom: 4));
+
+        _monitoringValue = AddDiagnosticRow(panel, Resource.String.diagnostics_monitoring, primaryValue: true);
+        _heartbeatValue = AddDiagnosticRow(panel, Resource.String.diagnostics_heartbeat);
+        _screenValue = AddDiagnosticRow(panel, Resource.String.diagnostics_screen);
+
+        _accessibilityStatusText = AddPermissionRow(
+            panel,
+            Resource.String.permission_accessibility_title,
+            Resource.String.permission_accessibility_helper,
+            Resource.String.status_enabled,
+            out _accessibilityActionButton,
+            () => StartActivity(AndroidPermissionStatus.CreateAccessibilitySettingsIntent()));
+
+        AddDivider(panel, top: 16, bottom: 16);
+
+        _mediaStatusText = AddPermissionRow(
+            panel,
+            Resource.String.permission_media_title,
+            Resource.String.permission_media_helper,
+            Resource.String.status_disabled,
+            out _mediaActionButton,
+            () => StartActivity(AndroidPermissionStatus.CreateNotificationListenerSettingsIntent()));
+
+        content.AddView(panel, LayoutParams(top: 24));
+    }
+
+    private void AddSetupPanel(LinearLayout content)
+    {
+        var panel = CreatePanel(SurfaceColor, elevationDp: 2);
+        panel.AddView(CreateSectionLabel(GetString(Resource.String.section_setup_guide), PrimaryColor), LayoutParams(bottom: 16));
+
+        panel.AddView(CreateText(GetString(Resource.String.setup_disclosure_title), 20, TextColor, bold: true));
+        _disclosureStatusText = CreateText(string.Empty, 14, MutedTextColor);
+        panel.AddView(_disclosureStatusText, LayoutParams(top: 6));
+
+        _disclosureActionButton = CreateSmallActionButton(GetString(Resource.String.action_accept_disclosure), AcceptPermissionDisclosure);
+        panel.AddView(_disclosureActionButton, LayoutParams(top: 12, width: ViewGroup.LayoutParams.WrapContent));
+
+        AddDivider(panel, top: 18, bottom: 2);
+
+        _accessibilityStatusText = AddPermissionRow(
+            panel,
+            Resource.String.permission_accessibility_title,
+            Resource.String.permission_accessibility_helper,
+            Resource.String.status_disabled,
+            out _accessibilityActionButton,
+            () => StartActivity(AndroidPermissionStatus.CreateAccessibilitySettingsIntent()));
+
+        AddDivider(panel, top: 16, bottom: 2);
+
+        _mediaStatusText = AddPermissionRow(
+            panel,
+            Resource.String.permission_media_title,
+            Resource.String.permission_media_helper,
+            Resource.String.status_disabled,
+            out _mediaActionButton,
+            () => StartActivity(AndroidPermissionStatus.CreateNotificationListenerSettingsIntent()));
+
+        content.AddView(panel, LayoutParams(top: 24));
+    }
+
+    private void AddSettingsPanel(LinearLayout content)
+    {
+        var panel = CreatePanel(SurfaceColor, elevationDp: 2);
+        panel.AddView(CreateSectionLabel(GetString(Resource.String.section_settings), PrimaryColor), LayoutParams(bottom: 4));
+
+        _idleLockToggleTrack = CreateToggle(ToggleIdleLock, out _idleLockToggleKnob);
+        AddToggleRow(
+            panel,
+            Resource.String.setting_idle_lock_title,
+            Resource.String.setting_idle_lock_helper,
+            _idleLockToggleTrack,
+            top: 20);
+
+        _timeoutInput = AddNumberField(panel, top: 24);
+
+        AddDivider(panel, top: 24, bottom: 24);
+
+        _mediaPauseToggleTrack = CreateToggle(ToggleMediaPause, out _mediaPauseToggleKnob);
+        AddToggleRow(
+            panel,
+            Resource.String.setting_media_pause_title,
+            Resource.String.setting_media_pause_helper,
+            _mediaPauseToggleTrack,
+            top: 0);
+
+        _allowListInput = AddAllowListField(panel, top: 24);
+
+        content.AddView(panel, LayoutParams(top: 24));
+    }
+
+    private void AddLogsTimelinePanel(LinearLayout content)
+    {
+        var panel = CreatePanel(SurfaceContainerLowColor, elevationDp: 1);
+
+        var titleRow = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+        titleRow.SetGravity(GravityFlags.CenterVertical);
+        titleRow.AddView(CreateIcon(Resource.Drawable.ic_receipt_long_24, MutedTextColor, 14));
+        titleRow.AddView(CreateSectionLabel(GetString(Resource.String.section_event_timeline), MutedTextColor), LayoutParams(left: 8));
+        panel.AddView(titleRow, LayoutParams(bottom: 2));
+
+        AddTimelineEvent(panel, Resource.String.logs_event_lock_result, out _logLockTime, out _logLockDetail, primaryDot: true);
+        AddTimelineEvent(panel, Resource.String.logs_event_media_pause, out _logMediaTime, out _logMediaDetail);
+        AddTimelineEvent(panel, Resource.String.logs_event_last_touch, out _logTouchTime, out _logTouchDetail, addDivider: false);
+
+        panel.AddView(CreateText(GetString(Resource.String.logs_current_state_hint), 12, MutedTextColor), LayoutParams(top: 16));
+        content.AddView(panel, LayoutParams(top: 24));
+    }
+
+    private void AddBottomAction(LinearLayout content)
+    {
+        var button = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            Background = CreateRoundRect(PrimaryColor, 8),
+            Clickable = true
+        };
+        button.SetGravity(GravityFlags.Center);
+        button.SetPadding(Dp(16), Dp(16), Dp(16), Dp(16));
+        button.Elevation = Dp(4);
+        button.Click += (_, _) => SaveSettings();
+
+        button.AddView(CreateIcon(Resource.Drawable.ic_save_24, Color.White, 20));
+        button.AddView(CreateText(GetString(Resource.String.action_save_settings), 18, Color.White, bold: true), LayoutParams(left: 8));
+
+        content.AddView(button, LayoutParams(top: 16));
+    }
+
+    private void AddBottomNav(FrameLayout frame)
+    {
+        _bottomNav = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            Background = CreateTopRoundRect(BackgroundColor, 16)
+        };
+        _bottomNav.SetGravity(GravityFlags.Center);
+        _bottomNav.SetPadding(Dp(16), Dp(12), Dp(16), Dp(12));
+        _bottomNav.Elevation = Dp(8);
+
+        RenderBottomNav();
+
+        var frameParams = MatchFrameLayoutParams(height: ViewGroup.LayoutParams.WrapContent);
+        frameParams.Gravity = GravityFlags.Bottom;
+        frame.AddView(_bottomNav, frameParams);
+    }
+
+    private void RenderBottomNav()
+    {
+        if (_bottomNav is null)
+        {
+            return;
+        }
+
+        _bottomNav.RemoveAllViews();
+        _bottomNav.AddView(CreateNavSlot(CreateNavItem(Resource.Drawable.ic_dashboard_24, GetString(Resource.String.nav_status), MainPage.Status)), LayoutParams(width: 0, weight: 1));
+        _bottomNav.AddView(CreateNavSlot(CreateNavItem(Resource.Drawable.ic_settings_24, GetString(Resource.String.nav_config), MainPage.Config)), LayoutParams(width: 0, weight: 1));
+        _bottomNav.AddView(CreateNavSlot(CreateNavItem(Resource.Drawable.ic_receipt_long_24, GetString(Resource.String.nav_logs), MainPage.Logs)), LayoutParams(width: 0, weight: 1));
+    }
+
+    private void SelectPage(MainPage page)
+    {
+        if (_selectedPage == page)
+        {
+            return;
+        }
+
+        _selectedPage = page;
+        RenderSelectedPage();
+    }
+
+    private LinearLayout CreatePanel(Color color, int elevationDp)
+    {
+        var panel = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            Background = CreateRoundRect(color, 8)
+        };
+        panel.SetPadding(Dp(24), Dp(24), Dp(24), Dp(24));
+        panel.Elevation = Dp(elevationDp);
+        return panel;
+    }
+
+    private TextView AddPermissionRow(
+        LinearLayout panel,
+        int titleResourceId,
+        int helperResourceId,
+        int initialStatusResourceId,
+        out TextView actionButton,
+        Action action)
+    {
+        var row = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+        row.SetGravity(GravityFlags.CenterVertical);
+
+        var copy = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical
+        };
+        copy.AddView(CreateText(GetString(titleResourceId), 16, TextColor, bold: true));
+        copy.AddView(CreateText(GetString(helperResourceId), 14, MutedTextColor), LayoutParams(top: 2));
+
+        var status = CreateText(GetString(initialStatusResourceId), 14, PrimaryColor, bold: true);
+        copy.AddView(status, LayoutParams(top: 4));
+
+        row.AddView(copy, LayoutParams(width: 0, right: 12, weight: 1));
+        actionButton = CreateSmallActionButton(GetString(Resource.String.action_enable_permission), action);
+        row.AddView(actionButton, LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
+
+        panel.AddView(row, LayoutParams(top: 16));
+        return status;
+    }
+
+    private void AddToggleRow(LinearLayout panel, int titleResourceId, int helperResourceId, FrameLayout toggle, int top)
+    {
+        var row = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+        row.SetGravity(GravityFlags.CenterVertical);
+
+        var copy = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical
+        };
+        copy.AddView(CreateText(GetString(titleResourceId), 16, TextColor, bold: true));
+        copy.AddView(CreateText(GetString(helperResourceId), 14, MutedTextColor), LayoutParams(top: 2));
+
+        row.AddView(copy, LayoutParams(width: 0, right: 16, weight: 1));
+        row.AddView(toggle, LayoutParams(width: Dp(48), height: Dp(24)));
+
+        panel.AddView(row, LayoutParams(top: top));
+    }
+
+    private EditText AddNumberField(LinearLayout panel, int top)
+    {
+        var group = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical
+        };
+
+        group.AddView(CreateText(GetString(Resource.String.setting_timeout_title), 16, TextColor, bold: true), LayoutParams(bottom: 8));
+
+        var input = CreateInput(GetString(Resource.String.setting_timeout_hint), InputTypes.ClassNumber, 18, bold: true);
+        input.SetMinHeight(Dp(56));
+        input.SetSingleLine(true);
+        group.AddView(input);
+
+        panel.AddView(group, LayoutParams(top: top));
+        return input;
+    }
+
+    private EditText AddAllowListField(LinearLayout panel, int top)
+    {
+        var group = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical
+        };
+
+        group.AddView(CreateText(GetString(Resource.String.setting_allowlist_title), 14, MutedTextColor, bold: true), LayoutParams(bottom: 8));
+        group.AddView(CreateText(GetString(Resource.String.setting_allowlist_helper), 13, MutedTextColor), LayoutParams(bottom: 8));
+
+        var input = CreateInput(
+            GetString(Resource.String.setting_allowlist_hint),
+            InputTypes.ClassText | InputTypes.TextFlagMultiLine | InputTypes.TextFlagNoSuggestions,
+            14,
+            bold: false);
+        input.SetTypeface(Typeface.Monospace, TypefaceStyle.Normal);
+        input.Gravity = GravityFlags.Top | GravityFlags.Start;
+        input.SetSingleLine(false);
+        input.SetMinLines(3);
+        input.SetMinHeight(Dp(112));
+        group.AddView(input);
+
+        var actionRow = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+        actionRow.SetGravity(GravityFlags.CenterVertical);
+        actionRow.AddView(CreateSmallActionButton(GetString(Resource.String.action_add_current_media_apps), AddCurrentMediaAppsToAllowList), LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
+        group.AddView(actionRow, LayoutParams(top: 10));
+
+        panel.AddView(group, LayoutParams(top: top));
+        return input;
+    }
+
+    private TextView AddDiagnosticRow(LinearLayout panel, int labelResourceId, bool primaryValue = false, bool monoValue = false, bool smallValue = false)
+    {
+        var wrapper = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical
+        };
+
+        var row = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+        row.SetGravity(GravityFlags.CenterVertical);
+        row.SetPadding(0, 0, 0, Dp(8));
+
+        row.AddView(CreateText(GetString(labelResourceId), 14, MutedTextColor, bold: true), LayoutParams(width: 0, right: 12, weight: 1));
+
+        var value = CreateText(string.Empty, smallValue ? 12 : 14, primaryValue ? PrimaryColor : TextColor, bold: !monoValue);
+        value.Gravity = GravityFlags.End;
+        value.SetSingleLine(true);
+        value.Ellipsize = TextUtils.TruncateAt.End;
+        if (monoValue)
+        {
+            value.SetTypeface(Typeface.Monospace, TypefaceStyle.Normal);
+        }
+
+        row.AddView(value, LayoutParams(width: 0, weight: 1));
+        wrapper.AddView(row);
+        AddDivider(wrapper, top: 0, bottom: 0);
+
+        panel.AddView(wrapper, LayoutParams(top: 14));
+        return value;
+    }
+
+    private void AddTimelineEvent(
+        LinearLayout panel,
+        int titleResourceId,
+        out TextView timeText,
+        out TextView detailText,
+        bool primaryDot = false,
+        bool addDivider = true)
+    {
+        var row = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+
+        var marker = new FrameLayout(this);
+        marker.AddView(CreateTimelineDot(primaryDot), new FrameLayout.LayoutParams(Dp(10), Dp(10))
+        {
+            Gravity = GravityFlags.Top | GravityFlags.CenterHorizontal,
+            TopMargin = Dp(6)
+        });
+        row.AddView(marker, LayoutParams(width: Dp(22), right: 8));
+
+        var copy = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical
+        };
+
+        var titleRow = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+        titleRow.SetGravity(GravityFlags.CenterVertical);
+        titleRow.AddView(CreateText(GetString(titleResourceId), 14, TextColor, bold: true), LayoutParams(width: 0, right: 8, weight: 1));
+
+        timeText = CreateText(string.Empty, 12, MutedTextColor);
+        timeText.Gravity = GravityFlags.End;
+        timeText.SetTypeface(Typeface.Monospace, TypefaceStyle.Normal);
+        titleRow.AddView(timeText, LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
+
+        copy.AddView(titleRow);
+
+        detailText = CreateText(string.Empty, 13, MutedTextColor);
+        detailText.SetSingleLine(true);
+        detailText.Ellipsize = TextUtils.TruncateAt.End;
+        copy.AddView(detailText, LayoutParams(top: 2));
+
+        row.AddView(copy, LayoutParams(width: 0, weight: 1));
+        panel.AddView(row, LayoutParams(top: 16));
+
+        if (addDivider)
+        {
+            AddDivider(panel, top: 14, bottom: 0);
+        }
+    }
+
+    private LinearLayout CreateMonitoringPill()
+    {
+        var pill = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            Background = CreateRoundRect(PrimaryContainerColor, 12)
+        };
+        pill.SetGravity(GravityFlags.CenterVertical);
+        pill.SetPadding(Dp(12), Dp(4), Dp(12), Dp(4));
+        pill.Elevation = Dp(2);
+
+        _monitoringStatusDot = new View(this)
+        {
+            Background = CreateRoundRect(PrimaryColor, 999)
+        };
+        pill.AddView(_monitoringStatusDot, LayoutParams(width: Dp(8), height: Dp(8), right: 6));
+
+        _monitoringStatusText = CreateText(GetString(Resource.String.status_monitoring), 14, OnPrimaryContainerColor, bold: true);
+        pill.AddView(_monitoringStatusText);
+
+        return pill;
+    }
+
+    private LinearLayout CreateStaticPill(string text)
+    {
+        var pill = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            Background = CreateRoundRect(PrimaryContainerColor, 12)
+        };
+        pill.SetGravity(GravityFlags.CenterVertical);
+        pill.SetPadding(Dp(12), Dp(4), Dp(12), Dp(4));
+        pill.Elevation = Dp(2);
+        pill.AddView(CreateText(text, 14, OnPrimaryContainerColor, bold: true));
+        return pill;
+    }
+
+    private View CreateTimelineDot(bool primary)
+    {
+        return new View(this)
+        {
+            Background = CreateRoundRect(primary ? PrimaryColor : OutlineColor, 999)
+        };
+    }
+
+    private FrameLayout CreateToggle(Action toggleAction, out View knob)
+    {
+        var track = new FrameLayout(this)
+        {
+            Background = CreateRoundRect(SurfaceContainerHighColor, 12),
+            Clickable = true
+        };
+        track.Click += (_, _) => toggleAction();
+
+        knob = new View(this)
+        {
+            Background = CreateRoundRect(OutlineColor, 999)
+        };
+        track.AddView(knob, ToggleKnobParams(false));
+
+        return track;
+    }
+
+    private void ToggleIdleLock()
+    {
+        _idleLockEnabled = !_idleLockEnabled;
+        ApplyToggle(_idleLockToggleTrack, _idleLockToggleKnob, _idleLockEnabled);
+    }
+
+    private void ToggleMediaPause()
+    {
+        _mediaPauseEnabled = !_mediaPauseEnabled;
+        ApplyToggle(_mediaPauseToggleTrack, _mediaPauseToggleKnob, _mediaPauseEnabled);
+    }
+
+    private void ApplyToggle(FrameLayout? track, View? knob, bool enabled)
+    {
+        if (track is null || knob is null)
+        {
+            return;
+        }
+
+        track.Background = CreateRoundRect(enabled ? PrimaryColor : SurfaceContainerHighColor, 12);
+        knob.Background = CreateRoundRect(enabled ? Color.White : OutlineColor, 999);
+        knob.LayoutParameters = ToggleKnobParams(enabled);
+    }
+
+    private EditText CreateInput(string hint, InputTypes inputType, float textSize, bool bold)
+    {
+        var input = new EditText(this)
+        {
+            Hint = hint,
+            InputType = inputType,
+            TextSize = textSize,
+            Background = CreateRoundRect(SurfaceContainerHighColor, 8)
+        };
+        input.SetTextColor(TextColor);
+        input.SetHintTextColor(MutedTextColor);
+        input.SetPadding(Dp(16), Dp(12), Dp(16), Dp(12));
+        if (bold)
+        {
+            input.SetTypeface(Typeface.Default, TypefaceStyle.Bold);
+        }
+
+        return input;
+    }
+
+    private TextView CreateSmallActionButton(string text, Action action)
+    {
+        var button = CreateText(text, 14, OnSecondaryContainerColor, bold: true);
+        button.Gravity = GravityFlags.Center;
+        button.SetPadding(Dp(16), Dp(8), Dp(16), Dp(8));
+        button.Background = CreateRoundRect(SecondaryContainerColor, 8);
+        button.Clickable = true;
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    private FrameLayout CreateIconButton(int drawableResourceId, Color color)
+    {
+        var button = new FrameLayout(this)
+        {
+            Background = CreateRoundRect(Color.Transparent, 999),
+            Clickable = true
+        };
+
+        var icon = CreateIcon(drawableResourceId, color, 24);
+        var iconParams = new FrameLayout.LayoutParams(Dp(24), Dp(24))
+        {
+            Gravity = GravityFlags.Center
+        };
+        button.AddView(icon, iconParams);
+        return button;
+    }
+
+    private ImageView CreateIcon(int drawableResourceId, Color color, int sizeDp)
+    {
+        var icon = new ImageView(this);
+        icon.SetImageResource(drawableResourceId);
+        icon.SetColorFilter(color);
+        icon.SetAdjustViewBounds(true);
+        icon.LayoutParameters = LayoutParams(width: Dp(sizeDp), height: Dp(sizeDp));
+        return icon;
+    }
+
+    private FrameLayout CreateNavSlot(View item)
+    {
+        var slot = new FrameLayout(this);
+        var itemParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent,
+            ViewGroup.LayoutParams.WrapContent)
+        {
+            Gravity = GravityFlags.Center
+        };
+        slot.AddView(item, itemParams);
+        return slot;
+    }
+
+    private LinearLayout CreateNavItem(int iconResourceId, string label, MainPage page)
+    {
+        var active = _selectedPage == page;
+        var item = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            Background = active ? CreateRoundRect(PrimaryColor, 16) : CreateRoundRect(Color.Transparent, 0),
+            Clickable = true
+        };
+        item.SetGravity(GravityFlags.Center);
+        item.SetPadding(active ? Dp(20) : Dp(8), active ? Dp(4) : Dp(8), active ? Dp(20) : Dp(8), active ? Dp(4) : Dp(8));
+        item.Click += (_, _) => SelectPage(page);
+
+        var color = active ? Color.White : MutedTextColor;
+        item.AddView(CreateIcon(iconResourceId, color, 24), LayoutParams(bottom: 4));
+        item.AddView(CreateText(label, 11, color, bold: true, letterSpacing: 0.08f));
+        return item;
+    }
+
+    private TextView CreateSectionLabel(string text, Color color)
+    {
+        return CreateText(text.ToUpperInvariant(), 14, color, bold: true, letterSpacing: 0.12f);
+    }
+
+    private TextView CreateText(string text, float sizeSp, Color color, bool bold = false, float letterSpacing = 0)
+    {
+        var textView = new TextView(this)
         {
             Text = text,
-            TextSize = 15
+            TextSize = sizeSp,
+            LetterSpacing = letterSpacing
         };
-        textView.SetPadding(0, 16, 0, 16);
-        root.AddView(textView);
+        textView.SetTextColor(color);
+        textView.SetLineSpacing(0, 1.15f);
+        if (bold)
+        {
+            textView.SetTypeface(Typeface.Default, TypefaceStyle.Bold);
+        }
+
         return textView;
     }
 
-    private static void AddButton(LinearLayout root, string text, Action action)
+    private void AddDivider(LinearLayout root, int top, int bottom)
     {
-        var button = new Button(root.Context)
+        var divider = new View(this);
+        divider.SetBackgroundColor(SurfaceContainerColor);
+        root.AddView(divider, LayoutParams(top: top, bottom: bottom, height: Dp(1)));
+    }
+
+    private void AcceptPermissionDisclosure()
+    {
+        if (_settingsStore is null)
         {
-            Text = text
-        };
-        button.Click += (_, _) => action();
-        root.AddView(button);
+            return;
+        }
+
+        _permissionDisclosureAccepted = true;
+        var settings = _settingsStore.Load() with { PermissionDisclosureAccepted = true };
+        _settingsStore.Save(settings);
+        ShowMessage(GetString(Resource.String.toast_disclosure_accepted));
+        RefreshUi();
+    }
+
+    private void AddCurrentMediaAppsToAllowList()
+    {
+        if (_allowListInput is null)
+        {
+            return;
+        }
+
+        if (!AndroidPermissionStatus.IsNotificationListenerEnabled(this))
+        {
+            ShowMessage(GetString(Resource.String.toast_media_permission_required));
+            return;
+        }
+
+        var manager = GetSystemService(Context.MediaSessionService) as MediaSessionManager;
+        if (manager is null)
+        {
+            ShowMessage(GetString(Resource.String.toast_media_manager_unavailable));
+            return;
+        }
+
+        IReadOnlyList<string> packageNames;
+        try
+        {
+            packageNames = manager.GetActiveSessions(AndroidPermissionStatus.NotificationListenerComponent)
+                .Select(controller => controller.PackageName)
+                .Where(packageName => !string.IsNullOrWhiteSpace(packageName))
+                .Select(AllowListParser.NormalizePackageName)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch (Exception)
+        {
+            ShowMessage(GetString(Resource.String.toast_media_sessions_unavailable));
+            return;
+        }
+
+        if (packageNames.Count == 0)
+        {
+            ShowMessage(GetString(Resource.String.toast_no_active_media_apps));
+            return;
+        }
+
+        var existing = AllowListParser.Parse(_allowListInput.Text);
+        var merged = existing
+            .Concat(packageNames)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        _allowListInput.Text = AllowListParser.Serialize(merged);
+        ShowMessage(string.Format(GetString(Resource.String.toast_media_apps_added), packageNames.Count));
     }
 
     private void SaveSettings()
     {
-        if (_settingsStore is null || _idleLockSwitch is null || _mediaPauseSwitch is null ||
-            _timeoutInput is null || _allowListInput is null)
+        if (_settingsStore is null || _timeoutInput is null || _allowListInput is null)
         {
             return;
         }
 
         if (!int.TryParse(_timeoutInput.Text, out var timeoutMinutes))
         {
-            ShowMessage("Enter a whole number of minutes.");
+            ShowMessage(GetString(Resource.String.error_timeout_number));
             return;
         }
 
         var validation = IdleLockSettings.ValidateTimeoutMinutes(timeoutMinutes);
         if (!validation.IsValid)
         {
-            ShowMessage(validation.ErrorMessage ?? "Timeout is invalid.");
+            ShowMessage(string.Format(
+                GetString(Resource.String.error_timeout_range),
+                IdleLockSettings.MinimumTimeoutMinutes,
+                IdleLockSettings.MaximumTimeoutMinutes));
+            return;
+        }
+
+        if ((_idleLockEnabled || _mediaPauseEnabled) && !_permissionDisclosureAccepted)
+        {
+            ShowMessage(GetString(Resource.String.error_disclosure_required));
             return;
         }
 
         var settings = _settingsStore.Load() with
         {
-            IdleLockEnabled = _idleLockSwitch.Checked,
+            PermissionDisclosureAccepted = _permissionDisclosureAccepted,
+            IdleLockEnabled = _idleLockEnabled,
             TimeoutMinutes = timeoutMinutes,
-            MediaPauseEnabled = _mediaPauseSwitch.Checked,
+            MediaPauseEnabled = _mediaPauseEnabled,
             VideoAppAllowList = AllowListParser.Parse(_allowListInput.Text)
         };
 
         _settingsStore.Save(settings);
         HideKeyboard();
-        ShowMessage("Settings saved.");
+        var savedMessage = settings.MediaPauseEnabled && settings.VideoAppAllowList.Count == 0
+            ? GetString(Resource.String.toast_settings_saved_allowlist_empty)
+            : GetString(Resource.String.toast_settings_saved);
+        ShowMessage(savedMessage);
         RefreshUi();
     }
 
@@ -157,19 +1009,14 @@ public sealed class MainActivity : Activity
         }
 
         var settings = _settingsStore.Load();
-        var diagnostics = _diagnosticsStore.Load();
-        var accessibilityEnabled = AndroidPermissionStatus.IsAccessibilityServiceEnabled(this);
-        var mediaAccessEnabled = AndroidPermissionStatus.IsNotificationListenerEnabled(this);
 
-        if (_idleLockSwitch is not null)
-        {
-            _idleLockSwitch.Checked = settings.IdleLockEnabled;
-        }
+        _permissionDisclosureAccepted = settings.PermissionDisclosureAccepted;
+        _idleLockEnabled = settings.IdleLockEnabled;
+        _mediaPauseEnabled = settings.MediaPauseEnabled;
 
-        if (_mediaPauseSwitch is not null)
-        {
-            _mediaPauseSwitch.Checked = settings.MediaPauseEnabled;
-        }
+        UpdateDisclosureStatus(settings);
+        ApplyToggle(_idleLockToggleTrack, _idleLockToggleKnob, _idleLockEnabled);
+        ApplyToggle(_mediaPauseToggleTrack, _mediaPauseToggleKnob, _mediaPauseEnabled);
 
         if (_timeoutInput is not null)
         {
@@ -181,34 +1028,305 @@ public sealed class MainActivity : Activity
             _allowListInput.Text = AllowListParser.Serialize(settings.VideoAppAllowList);
         }
 
-        if (_permissionStatus is not null)
+        RefreshDiagnosticsUi(settings);
+    }
+
+    private void RefreshDiagnosticsUi(IdleLockSettings? settings = null)
+    {
+        if (_diagnosticsStore is null)
         {
-            _permissionStatus.Text =
-                $"Accessibility: {(accessibilityEnabled ? "enabled" : "disabled")}\n" +
-                $"Media access: {(mediaAccessEnabled ? "enabled" : "disabled")}";
+            return;
         }
 
-        if (_diagnosticsStatus is not null)
+        settings ??= _settingsStore?.Load() ?? IdleLockSettings.Defaults;
+        var diagnostics = _diagnosticsStore.Load();
+        var accessibilityEnabled = AndroidPermissionStatus.IsAccessibilityServiceEnabled(this);
+        var mediaAccessEnabled = AndroidPermissionStatus.IsNotificationListenerEnabled(this);
+        var monitoringReady = settings.IdleLockEnabled && diagnostics.MonitoringActive && IsMonitoringFresh(diagnostics);
+
+        UpdateMonitoringStatus(monitoringReady);
+        UpdateProtectionStatus(settings, diagnostics, accessibilityEnabled);
+        UpdatePermissionStatus(_accessibilityStatusText, _accessibilityActionButton, accessibilityEnabled);
+        UpdatePermissionStatus(_mediaStatusText, _mediaActionButton, mediaAccessEnabled);
+
+        SetText(_monitoringValue, monitoringReady
+            ? GetString(Resource.String.diagnostics_state_active)
+            : GetString(Resource.String.diagnostics_state_inactive));
+        SetText(_heartbeatValue, FormatInstant(diagnostics.LastMonitoringHeartbeatAt));
+        SetText(_screenValue, diagnostics.ScreenOn
+            ? GetString(Resource.String.diagnostics_screen_on)
+            : GetString(Resource.String.diagnostics_screen_off));
+        SetText(_lastTouchValue, FormatInstant(diagnostics.LastTouchAt));
+        SetText(_touchCountValue, diagnostics.TouchEventCount.ToString("N0"));
+        SetText(_lastLockValue, LocalizeOutcome(diagnostics.LastLockOutcome));
+        SetText(_lastMediaPauseValue, LocalizeOutcome(diagnostics.LastMediaPauseOutcome));
+
+        SetText(_logLockTime, FormatInstant(diagnostics.LastLockAttemptAt));
+        SetText(_logLockDetail, LocalizeOutcome(diagnostics.LastLockOutcome));
+        SetText(_logMediaTime, FormatInstant(diagnostics.LastMediaPauseAt));
+        SetText(_logMediaDetail, LocalizeOutcome(diagnostics.LastMediaPauseOutcome));
+        SetText(_logTouchTime, FormatInstant(diagnostics.LastTouchAt));
+        SetText(_logTouchDetail, diagnostics.LastTouchAt is null
+            ? GetString(Resource.String.diagnostics_never)
+            : string.Format(GetString(Resource.String.logs_touch_detail_format), diagnostics.TouchEventCount.ToString("N0")));
+    }
+
+    private void RefreshDiagnosticsUiAndScheduleNext()
+    {
+        if (!_diagnosticsRefreshActive)
         {
-            _diagnosticsStatus.Text = FormatDiagnostics(diagnostics, settings);
+            return;
+        }
+
+        RefreshDiagnosticsUi();
+        ScheduleDiagnosticsRefresh();
+    }
+
+    private void ScheduleDiagnosticsRefresh()
+    {
+        if (!_diagnosticsRefreshActive || _diagnosticsRefreshHandler is null || _diagnosticsRefreshRunnable is null)
+        {
+            return;
+        }
+
+        _diagnosticsRefreshHandler.RemoveCallbacks(_diagnosticsRefreshRunnable);
+        _diagnosticsRefreshHandler.PostDelayed(_diagnosticsRefreshRunnable, DiagnosticsRefreshIntervalMilliseconds);
+    }
+
+    private void StopDiagnosticsRefresh()
+    {
+        if (_diagnosticsRefreshRunnable is not null)
+        {
+            _diagnosticsRefreshHandler?.RemoveCallbacks(_diagnosticsRefreshRunnable);
         }
     }
 
-    private static string FormatDiagnostics(IdleLockDiagnostics diagnostics, IdleLockSettings settings)
+    private void UpdateDisclosureStatus(IdleLockSettings settings)
     {
-        return
-            $"Timeout: {settings.TimeoutMinutes} minute(s)\n" +
-            $"Monitoring: {(diagnostics.MonitoringActive ? "active" : "inactive")}\n" +
-            $"Screen: {(diagnostics.ScreenOn ? "on" : "off")}\n" +
-            $"Last touch: {FormatInstant(diagnostics.LastTouchAt)}\n" +
-            $"Touch events: {diagnostics.TouchEventCount}\n" +
-            $"Last lock: {diagnostics.LastLockOutcome}\n" +
-            $"Last media pause: {diagnostics.LastMediaPauseOutcome}";
+        SetText(_disclosureStatusText, settings.PermissionDisclosureAccepted
+            ? GetString(Resource.String.setup_disclosure_accepted)
+            : GetString(Resource.String.setup_disclosure_body));
+
+        if (_disclosureActionButton is not null)
+        {
+            _disclosureActionButton.Visibility = settings.PermissionDisclosureAccepted ? ViewStates.Gone : ViewStates.Visible;
+        }
     }
 
-    private static string FormatInstant(DateTimeOffset? instant)
+    private void UpdateMonitoringStatus(bool active)
     {
-        return instant?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "never";
+        if (_monitoringStatusPill is null || _monitoringStatusDot is null || _monitoringStatusText is null)
+        {
+            return;
+        }
+
+        _monitoringStatusPill.Background = CreateRoundRect(active ? PrimaryContainerColor : SurfaceContainerHighColor, 12);
+        _monitoringStatusDot.Background = CreateRoundRect(active ? PrimaryColor : OutlineColor, 999);
+        _monitoringStatusText.Text = active ? GetString(Resource.String.status_monitoring) : GetString(Resource.String.status_not_running);
+        _monitoringStatusText.SetTextColor(active ? OnPrimaryContainerColor : MutedTextColor);
+    }
+
+    private void UpdateProtectionStatus(IdleLockSettings settings, IdleLockDiagnostics diagnostics, bool accessibilityEnabled)
+    {
+        var monitoringFresh = IsMonitoringFresh(diagnostics);
+        var lockFailed = diagnostics.LastLockOutcome == "Lock action failed or is unsupported on this device.";
+        var lockVerified = diagnostics.LastLockOutcome.StartsWith("Lock action sent after ", StringComparison.Ordinal);
+
+        string title;
+        string helper;
+        Color titleColor;
+
+        if (!settings.PermissionDisclosureAccepted)
+        {
+            title = GetString(Resource.String.status_review_permissions);
+            helper = GetString(Resource.String.status_review_permissions_helper);
+            titleColor = ErrorColor;
+        }
+        else if (!settings.IdleLockEnabled)
+        {
+            title = GetString(Resource.String.status_idle_lock_off);
+            helper = GetString(Resource.String.status_idle_lock_off_helper);
+            titleColor = MutedTextColor;
+        }
+        else if (!accessibilityEnabled)
+        {
+            title = GetString(Resource.String.status_accessibility_required);
+            helper = GetString(Resource.String.status_accessibility_required_helper);
+            titleColor = ErrorColor;
+        }
+        else if (!diagnostics.MonitoringActive || !monitoringFresh)
+        {
+            title = GetString(Resource.String.status_service_not_running);
+            helper = GetString(Resource.String.status_service_not_running_helper);
+            titleColor = ErrorColor;
+        }
+        else if (lockFailed)
+        {
+            title = GetString(Resource.String.status_lock_unsupported);
+            helper = GetString(Resource.String.status_lock_unsupported_helper);
+            titleColor = ErrorColor;
+        }
+        else if (lockVerified)
+        {
+            title = GetString(Resource.String.status_lock_verified);
+            helper = GetString(Resource.String.status_lock_verified_helper);
+            titleColor = PrimaryColor;
+        }
+        else
+        {
+            title = GetString(Resource.String.status_monitoring_ready);
+            helper = GetString(Resource.String.status_monitoring_ready_helper);
+            titleColor = PrimaryColor;
+        }
+
+        SetText(_protectionTitle, title);
+        SetText(_protectionHelper, helper);
+
+        if (_protectionTitle is not null)
+        {
+            _protectionTitle.SetTextColor(titleColor);
+        }
+    }
+
+    private void UpdatePermissionStatus(TextView? statusText, TextView? actionButton, bool enabled)
+    {
+        if (statusText is not null)
+        {
+            statusText.Text = enabled ? GetString(Resource.String.status_enabled) : GetString(Resource.String.status_disabled);
+            statusText.SetTextColor(enabled ? PrimaryColor : ErrorColor);
+        }
+
+        if (actionButton is null)
+        {
+            return;
+        }
+
+        actionButton.Text = enabled
+            ? GetString(Resource.String.action_open_permission_settings)
+            : GetString(Resource.String.action_enable_permission);
+        actionButton.SetTextColor(enabled ? PrimaryColor : OnSecondaryContainerColor);
+        actionButton.Background = CreateRoundRect(enabled ? Color.Transparent : SecondaryContainerColor, 8);
+    }
+
+    private string LocalizeOutcome(string outcome)
+    {
+        var localized = outcome switch
+        {
+            "No lock attempt has run." => GetString(Resource.String.outcome_no_lock_attempt),
+            "No media pause decision has run." => GetString(Resource.String.outcome_no_media_pause),
+            "Skipped because the screen is already off." => GetString(Resource.String.outcome_screen_already_off),
+            "Lock action failed or is unsupported on this device." => GetString(Resource.String.outcome_lock_failed),
+            "Skipped because media pause is disabled." => GetString(Resource.String.outcome_media_disabled),
+            "Skipped because notification listener access is not granted." => GetString(Resource.String.outcome_media_permission_missing),
+            "Skipped because MediaSessionManager is unavailable." => GetString(Resource.String.outcome_media_manager_unavailable),
+            "Notification listener connected." => GetString(Resource.String.outcome_media_listener_connected),
+            "Notification listener disconnected." => GetString(Resource.String.outcome_media_listener_disconnected),
+            "No pause attempted: Disabled." => GetString(Resource.String.outcome_media_disabled),
+            "No pause attempted: MissingPermission." => GetString(Resource.String.outcome_media_permission_missing),
+            "No pause attempted: NoEligiblePlayback." => GetString(Resource.String.outcome_no_eligible_playback),
+            _ => outcome
+        };
+
+        if (localized != outcome)
+        {
+            return localized;
+        }
+
+        if (outcome.StartsWith("Lock action sent after ", StringComparison.Ordinal))
+        {
+            return GetString(Resource.String.outcome_lock_sent);
+        }
+
+        if (outcome.StartsWith("Pause attempted for ", StringComparison.Ordinal))
+        {
+            return GetString(Resource.String.outcome_pause_attempted);
+        }
+
+        if (outcome.StartsWith("Skipped because active media sessions could not be read:", StringComparison.Ordinal))
+        {
+            return GetString(Resource.String.outcome_media_sessions_unavailable);
+        }
+
+        return outcome;
+    }
+
+    private static bool IsMonitoringFresh(IdleLockDiagnostics diagnostics)
+    {
+        if (diagnostics.LastMonitoringHeartbeatAt is null)
+        {
+            return false;
+        }
+
+        var elapsed = DateTimeOffset.UtcNow - diagnostics.LastMonitoringHeartbeatAt.Value;
+        return elapsed.TotalMilliseconds <= MonitoringStaleAfterMilliseconds;
+    }
+
+    private string FormatInstant(DateTimeOffset? instant)
+    {
+        return instant?.ToLocalTime().ToString("HH:mm:ss") ?? GetString(Resource.String.diagnostics_never);
+    }
+
+    private static void SetText(TextView? textView, string text)
+    {
+        if (textView is not null)
+        {
+            textView.Text = text;
+        }
+    }
+
+    private GradientDrawable CreateRoundRect(Color color, int radiusDp)
+    {
+        var drawable = new GradientDrawable();
+        drawable.SetColor(color);
+        drawable.SetCornerRadius(Dp(radiusDp));
+        return drawable;
+    }
+
+    private GradientDrawable CreateTopRoundRect(Color color, int radiusDp)
+    {
+        var radius = Dp(radiusDp);
+        var drawable = new GradientDrawable();
+        drawable.SetColor(color);
+        drawable.SetCornerRadii(new float[] { radius, radius, radius, radius, 0, 0, 0, 0 });
+        return drawable;
+    }
+
+    private LinearLayout.LayoutParams LayoutParams(
+        int top = 0,
+        int bottom = 0,
+        int left = 0,
+        int right = 0,
+        int width = ViewGroup.LayoutParams.MatchParent,
+        int height = ViewGroup.LayoutParams.WrapContent,
+        float weight = 0)
+    {
+        var layoutParams = new LinearLayout.LayoutParams(width, height)
+        {
+            Weight = weight
+        };
+        layoutParams.SetMargins(Dp(left), Dp(top), Dp(right), Dp(bottom));
+        return layoutParams;
+    }
+
+    private FrameLayout.LayoutParams MatchFrameLayoutParams(
+        int width = ViewGroup.LayoutParams.MatchParent,
+        int height = ViewGroup.LayoutParams.MatchParent)
+    {
+        return new FrameLayout.LayoutParams(width, height);
+    }
+
+    private FrameLayout.LayoutParams ToggleKnobParams(bool enabled)
+    {
+        return new FrameLayout.LayoutParams(Dp(20), Dp(20))
+        {
+            Gravity = GravityFlags.CenterVertical | GravityFlags.Start,
+            LeftMargin = enabled ? Dp(26) : Dp(2)
+        };
+    }
+
+    private int Dp(int value)
+    {
+        return (int)Math.Round(value * Resources!.DisplayMetrics!.Density);
     }
 
     private void ShowMessage(string message)

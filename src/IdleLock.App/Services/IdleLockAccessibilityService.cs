@@ -17,6 +17,18 @@ namespace IdleLock.App.Services;
 [MetaData("android.accessibilityservice", Resource = "@xml/accessibility_service_config")]
 public sealed class IdleLockAccessibilityService : AccessibilityService
 {
+    private const long MaxEvaluationDelayMilliseconds = 30_000;
+
+    private const EventTypes UserActivityEventTypes =
+        EventTypes.TouchInteractionStart |
+        EventTypes.TouchInteractionEnd |
+        EventTypes.ViewClicked |
+        EventTypes.ViewLongClicked |
+        EventTypes.ViewScrolled |
+        EventTypes.ViewSelected |
+        EventTypes.ViewTextChanged |
+        EventTypes.ViewTextSelectionChanged;
+
     private AndroidIdleLockSettingsStore? _settingsStore;
     private AndroidDiagnosticsStore? _diagnosticsStore;
     private AndroidMediaPauseController? _mediaPauseController;
@@ -36,9 +48,10 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
         _evaluateRunnable = new ActionRunnable(EvaluateIdleState);
         _activityTracker.Start(SystemClock.ElapsedRealtime(), ReadInitialScreenState());
 
+        ConfigureServiceInfo();
         RegisterScreenReceiver();
         _diagnosticsStore.RecordMonitoring(true);
-        _diagnosticsStore.RecordScreenState(_activityTracker.ScreenOn);
+        _diagnosticsStore.RecordMonitoringHeartbeat(_activityTracker.ScreenOn);
         ScheduleNextEvaluation();
     }
 
@@ -49,10 +62,11 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
             return;
         }
 
-        if (e.EventType is EventTypes.TouchInteractionStart or EventTypes.TouchInteractionEnd)
+        if (IsUserActivityEvent(e.EventType))
         {
             _activityTracker.RecordTouch(SystemClock.ElapsedRealtime());
             _diagnosticsStore?.RecordTouch(_activityTracker.ScreenOn);
+            _diagnosticsStore?.RecordMonitoringHeartbeat(_activityTracker.ScreenOn);
             ScheduleNextEvaluation();
         }
     }
@@ -91,6 +105,7 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
     {
         _activityTracker.SetScreenState(screenOn, SystemClock.ElapsedRealtime());
         _diagnosticsStore?.RecordScreenState(screenOn);
+        _diagnosticsStore?.RecordMonitoringHeartbeat(screenOn);
         if (screenOn)
         {
             ScheduleNextEvaluation();
@@ -126,7 +141,7 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
 
         var delay = evaluation.ShouldLock
             ? 0
-            : Math.Max(1_000, Convert.ToInt64(evaluation.Remaining.TotalMilliseconds));
+            : Math.Min(MaxEvaluationDelayMilliseconds, Math.Max(1_000, Convert.ToInt64(evaluation.Remaining.TotalMilliseconds)));
 
         _handler.PostDelayed(_evaluateRunnable, delay);
     }
@@ -140,6 +155,7 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
 
         var now = SystemClock.ElapsedRealtime();
         var settings = _settingsStore.Load();
+        _diagnosticsStore.RecordMonitoringHeartbeat(_activityTracker.ScreenOn);
         var evaluation = _activityTracker.Evaluate(
             settings,
             accessibilityEnabled: true,
@@ -173,5 +189,25 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
     {
         var powerManager = GetSystemService(PowerService) as PowerManager;
         return powerManager?.IsInteractive ?? true;
+    }
+
+    private static bool IsUserActivityEvent(EventTypes eventType)
+    {
+        return (UserActivityEventTypes & eventType) != 0;
+    }
+
+    private void ConfigureServiceInfo()
+    {
+        var serviceInfo = ServiceInfo;
+        if (serviceInfo is null)
+        {
+            return;
+        }
+
+        serviceInfo.EventTypes = UserActivityEventTypes;
+        serviceInfo.FeedbackType = FeedbackFlags.Generic;
+        serviceInfo.Flags |= AccessibilityServiceFlags.IncludeNotImportantViews;
+        serviceInfo.NotificationTimeout = 0;
+        SetServiceInfo(serviceInfo);
     }
 }
