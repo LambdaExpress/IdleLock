@@ -61,12 +61,13 @@
   <string name="setting_media_pause_title">锁屏前暂停视频</string>
   <string name="setting_media_pause_helper">锁屏前自动暂停活动媒体，但跳过下方黑名单应用。</string>
   <string name="setting_blocklist_title">视频应用黑名单</string>
-  <string name="setting_blocklist_helper">黑名单内的应用在锁屏前不会被暂停。请选择要排除的已安装媒体应用。</string>
+  <string name="setting_blocklist_helper">黑名单内的应用在锁屏前不会被暂停。选择器会显示可启动的已安装应用，避免漏掉媒体应用。</string>
   <string name="setting_blocklist_empty">暂无黑名单应用。</string>
   <string name="setting_blocklist_unknown_app">未知应用</string>
   <string name="action_select_media_apps">选择媒体应用</string>
   <string name="action_remove_video_app">移除</string>
   <string name="action_confirm_selection">完成</string>
+  <string name="setting_media_app_search_hint">搜索应用</string>
 
   <string name="diagnostics_monitoring">监控状态</string>
   <string name="diagnostics_heartbeat">服务心跳</string>
@@ -92,9 +93,11 @@
   <string name="dialog_accessibility_required_title">需要无障碍服务</string>
   <string name="dialog_accessibility_required_message">开启主控开关前，请先在 Android 无障碍设置中启用 IdleLock 触摸监控。</string>
   <string name="dialog_select_media_apps_title">选择媒体应用</string>
+  <string name="dialog_media_apps_loading">正在加载应用...</string>
+  <string name="dialog_media_apps_no_results">没有匹配的应用。</string>
   <string name="toast_disclosure_accepted">权限说明已确认。</string>
   <string name="toast_settings_saved">设置已保存。</string>
-  <string name="toast_no_installed_media_apps">没有发现已安装的媒体应用。</string>
+  <string name="toast_no_installed_media_apps">没有发现可选择的已安装应用。</string>
   <string name="toast_media_apps_selected">已选择 {0} 个媒体应用。</string>
   <string name="toast_media_app_unblocked">已从黑名单移除。</string>
   <string name="outcome_no_lock_attempt">尚未执行锁屏。</string>

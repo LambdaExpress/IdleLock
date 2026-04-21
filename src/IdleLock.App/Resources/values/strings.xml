@@ -61,12 +61,13 @@
   <string name="setting_media_pause_title">Pause video before locking</string>
   <string name="setting_media_pause_helper">Automatically pause active media except apps in the blacklist below.</string>
   <string name="setting_blocklist_title">Video app blacklist</string>
-  <string name="setting_blocklist_helper">Apps listed here will not be paused before locking. Choose installed media apps to exclude them.</string>
+  <string name="setting_blocklist_helper">Apps listed here will not be paused before locking. The picker shows installed launchable apps so media apps are not missed.</string>
   <string name="setting_blocklist_empty">No blacklisted apps.</string>
   <string name="setting_blocklist_unknown_app">Unknown app</string>
   <string name="action_select_media_apps">Choose media apps</string>
   <string name="action_remove_video_app">Remove</string>
   <string name="action_confirm_selection">Done</string>
+  <string name="setting_media_app_search_hint">Search apps</string>
 
   <string name="diagnostics_monitoring">Monitoring status</string>
   <string name="diagnostics_heartbeat">Service heartbeat</string>
@@ -92,9 +93,11 @@
   <string name="dialog_accessibility_required_title">Accessibility service required</string>
   <string name="dialog_accessibility_required_message">Enable the IdleLock touch monitor in Android accessibility settings before turning on the master switch.</string>
   <string name="dialog_select_media_apps_title">Choose media apps</string>
+  <string name="dialog_media_apps_loading">Loading apps...</string>
+  <string name="dialog_media_apps_no_results">No matching apps.</string>
   <string name="toast_disclosure_accepted">Permission disclosure accepted.</string>
   <string name="toast_settings_saved">Settings saved.</string>
-  <string name="toast_no_installed_media_apps">No installed media apps were found.</string>
+  <string name="toast_no_installed_media_apps">No installed selectable apps were found.</string>
   <string name="toast_media_apps_selected">Selected {0} media app(s).</string>
   <string name="toast_media_app_unblocked">Removed from the blacklist.</string>
   <string name="outcome_no_lock_attempt">No lock attempt has run.</string>
