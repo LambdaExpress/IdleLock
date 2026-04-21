@@ -29,6 +29,7 @@ public sealed class MainActivity : Activity
     }
 
     private sealed record AppDisplayInfo(string Label, Drawable? Icon);
+    private sealed record MediaAppInfo(string PackageName, string Label, Drawable? Icon);
 
     private static readonly Color BackgroundColor = Color.Rgb(244, 251, 248);
     private static readonly Color SurfaceColor = Color.Rgb(255, 255, 255);
@@ -570,7 +571,7 @@ public sealed class MainActivity : Activity
             Orientation = Orientation.Horizontal
         };
         actionRow.SetGravity(GravityFlags.CenterVertical);
-        actionRow.AddView(CreateSmallActionButton(GetString(Resource.String.action_add_current_media_apps), AddCurrentMediaAppsToBlockList), LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
+        actionRow.AddView(CreateSmallActionButton(GetString(Resource.String.action_select_media_apps), ShowMediaAppPicker), LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
         group.AddView(actionRow, LayoutParams(top: 10));
 
         panel.AddView(group, LayoutParams(top: top));
@@ -1051,60 +1052,184 @@ public sealed class MainActivity : Activity
         ShowMessage(GetString(Resource.String.toast_media_app_unblocked));
     }
 
-    private void AddCurrentMediaAppsToBlockList()
+    private void ShowMediaAppPicker()
     {
         if (_videoAppBlockListContainer is null)
         {
             return;
         }
 
-        if (!AndroidPermissionStatus.IsNotificationListenerEnabled(this))
+        var mediaApps = LoadInstalledMediaApps();
+        if (mediaApps.Count == 0)
         {
-            ShowMessage(GetString(Resource.String.toast_media_permission_required));
+            ShowMessage(GetString(Resource.String.toast_no_installed_media_apps));
             return;
         }
 
-        var manager = GetSystemService(Context.MediaSessionService) as MediaSessionManager;
-        if (manager is null)
+        var selectedPackages = _videoAppBlockList
+            .Select(PackageListParser.NormalizePackageName)
+            .Where(packageName => packageName.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var list = new LinearLayout(this)
         {
-            ShowMessage(GetString(Resource.String.toast_media_manager_unavailable));
-            return;
+            Orientation = Orientation.Vertical
+        };
+
+        foreach (var mediaApp in mediaApps)
+        {
+            list.AddView(CreateMediaAppPickerRow(mediaApp, selectedPackages), LayoutParams(bottom: 8));
         }
 
-        IReadOnlyList<string> packageNames;
-        try
-        {
-            packageNames = manager.GetActiveSessions(AndroidPermissionStatus.NotificationListenerComponent)
-                .Select(controller => controller.PackageName)
-                .Where(packageName => !string.IsNullOrWhiteSpace(packageName))
-                .Select(PackageListParser.NormalizePackageName)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Order(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-        }
-        catch (Exception)
-        {
-            ShowMessage(GetString(Resource.String.toast_media_sessions_unavailable));
-            return;
-        }
+        var scrollView = new ScrollView(this);
+        scrollView.AddView(list, new ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            ViewGroup.LayoutParams.WrapContent));
+        scrollView.SetPadding(Dp(2), Dp(8), Dp(2), Dp(8));
 
-        if (packageNames.Count == 0)
+        var builder = new AlertDialog.Builder(this);
+        builder.SetTitle(GetString(Resource.String.dialog_select_media_apps_title));
+        builder.SetView(scrollView);
+        builder.SetPositiveButton(GetString(Resource.String.action_confirm_selection), (_, _) =>
         {
-            ShowMessage(GetString(Resource.String.toast_no_active_media_apps));
-            return;
-        }
+            SaveSelectedMediaApps(selectedPackages);
+        });
+        builder.SetNegativeButton(Android.Resource.String.Cancel, (_, _) => { });
+        builder.Show();
+    }
 
-        var existing = _videoAppBlockList;
-        var merged = existing
-            .Concat(packageNames)
+    private LinearLayout CreateMediaAppPickerRow(MediaAppInfo mediaApp, ISet<string> selectedPackages)
+    {
+        var normalizedPackageName = PackageListParser.NormalizePackageName(mediaApp.PackageName);
+        var row = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            Background = CreateRoundRect(SurfaceContainerLowColor, 8),
+            Clickable = true
+        };
+        row.SetGravity(GravityFlags.CenterVertical);
+        row.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+
+        row.AddView(CreateAppIconView(new AppDisplayInfo(mediaApp.Label, mediaApp.Icon)), LayoutParams(width: Dp(44), height: Dp(44)));
+
+        var label = CreateText(mediaApp.Label, 16, TextColor, bold: true);
+        label.SetSingleLine(true);
+        label.Ellipsize = TextUtils.TruncateAt.End;
+        row.AddView(label, LayoutParams(left: 12, right: 8, width: 0, weight: 1));
+
+        var checkBox = new CheckBox(this)
+        {
+            Checked = selectedPackages.Contains(normalizedPackageName)
+        };
+        row.AddView(checkBox, LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
+
+        row.Click += (_, _) =>
+        {
+            checkBox.Checked = !checkBox.Checked;
+        };
+
+        checkBox.CheckedChange += (_, args) =>
+        {
+            if (args.IsChecked)
+            {
+                selectedPackages.Add(normalizedPackageName);
+            }
+            else
+            {
+                selectedPackages.Remove(normalizedPackageName);
+            }
+        };
+
+        return row;
+    }
+
+    private void SaveSelectedMediaApps(IReadOnlyCollection<string> selectedPackages)
+    {
+        var normalizedSelection = selectedPackages
+            .Select(PackageListParser.NormalizePackageName)
+            .Where(packageName => packageName.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        _videoAppBlockList = merged;
+        _videoAppBlockList = normalizedSelection;
         RenderVideoAppBlockList();
         TrySaveCurrentSettings(showValidationErrors: true);
-        ShowMessage(string.Format(GetString(Resource.String.toast_media_apps_blocked), packageNames.Count));
+        ShowMessage(string.Format(GetString(Resource.String.toast_media_apps_selected), normalizedSelection.Length));
+    }
+
+    private IReadOnlyList<MediaAppInfo> LoadInstalledMediaApps()
+    {
+        var packageManager = PackageManager;
+        if (packageManager is null)
+        {
+            return [];
+        }
+
+        var packageNames = QueryMediaAppPackageNames(packageManager);
+        return packageNames
+            .Select(packageName => CreateMediaAppInfo(packageManager, packageName))
+            .Where(mediaApp => mediaApp is not null)
+            .Cast<MediaAppInfo>()
+            .OrderBy(mediaApp => mediaApp.Label, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(mediaApp => mediaApp.PackageName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private IReadOnlyList<string> QueryMediaAppPackageNames(Android.Content.PM.PackageManager packageManager)
+    {
+        var packageNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var intent in CreateMediaQueryIntents())
+        {
+            try
+            {
+                foreach (var resolveInfo in packageManager.QueryIntentActivities(intent, 0))
+                {
+                    var packageName = resolveInfo.ActivityInfo?.PackageName;
+                    if (!string.IsNullOrWhiteSpace(packageName))
+                    {
+                        packageNames.Add(PackageListParser.NormalizePackageName(packageName));
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Some OEM package managers reject broad media queries. Keep other query paths available.
+            }
+        }
+
+        return packageNames
+            .Where(packageName => packageName.Length > 0)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static IEnumerable<Intent> CreateMediaQueryIntents()
+    {
+        yield return new Intent(Intent.ActionMain).AddCategory("android.intent.category.APP_VIDEO");
+        yield return new Intent(Intent.ActionMain).AddCategory("android.intent.category.APP_MUSIC");
+        yield return new Intent(Intent.ActionView).SetType("video/*");
+        yield return new Intent(Intent.ActionView).SetType("audio/*");
+    }
+
+    private MediaAppInfo? CreateMediaAppInfo(Android.Content.PM.PackageManager packageManager, string packageName)
+    {
+        try
+        {
+            var applicationInfo = packageManager.GetApplicationInfo(packageName, 0);
+            var label = packageManager.GetApplicationLabel(applicationInfo)?.ToString();
+            var icon = packageManager.GetApplicationIcon(applicationInfo);
+            if (string.IsNullOrWhiteSpace(label))
+            {
+                return null;
+            }
+
+            return new MediaAppInfo(packageName, label, icon);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private void AutoSaveAfterInputChanged()

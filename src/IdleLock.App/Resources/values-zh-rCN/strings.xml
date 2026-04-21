@@ -61,11 +61,12 @@
   <string name="setting_media_pause_title">锁屏前暂停视频</string>
   <string name="setting_media_pause_helper">锁屏前自动暂停活动媒体，但跳过下方黑名单应用。</string>
   <string name="setting_blocklist_title">视频应用黑名单</string>
-  <string name="setting_blocklist_helper">黑名单内的应用在锁屏前不会被暂停。先开始播放并授予媒体访问后，可添加当前活动应用。</string>
+  <string name="setting_blocklist_helper">黑名单内的应用在锁屏前不会被暂停。请选择要排除的已安装媒体应用。</string>
   <string name="setting_blocklist_empty">暂无黑名单应用。</string>
   <string name="setting_blocklist_unknown_app">未知应用</string>
-  <string name="action_add_current_media_apps">添加当前媒体应用</string>
+  <string name="action_select_media_apps">选择媒体应用</string>
   <string name="action_remove_video_app">移除</string>
+  <string name="action_confirm_selection">完成</string>
 
   <string name="diagnostics_monitoring">监控状态</string>
   <string name="diagnostics_heartbeat">服务心跳</string>
@@ -90,13 +91,11 @@
   <string name="error_disclosure_required">开启自动动作前，请先阅读并确认权限说明。</string>
   <string name="dialog_accessibility_required_title">需要无障碍服务</string>
   <string name="dialog_accessibility_required_message">开启主控开关前，请先在 Android 无障碍设置中启用 IdleLock 触摸监控。</string>
+  <string name="dialog_select_media_apps_title">选择媒体应用</string>
   <string name="toast_disclosure_accepted">权限说明已确认。</string>
   <string name="toast_settings_saved">设置已保存。</string>
-  <string name="toast_media_permission_required">请先授予媒体通知访问权限。</string>
-  <string name="toast_media_manager_unavailable">当前设备无法使用媒体会话管理器。</string>
-  <string name="toast_media_sessions_unavailable">无法读取当前媒体会话。</string>
-  <string name="toast_no_active_media_apps">没有发现正在播放的媒体应用。</string>
-  <string name="toast_media_apps_blocked">已将 {0} 个当前媒体应用加入黑名单。</string>
+  <string name="toast_no_installed_media_apps">没有发现已安装的媒体应用。</string>
+  <string name="toast_media_apps_selected">已选择 {0} 个媒体应用。</string>
   <string name="toast_media_app_unblocked">已从黑名单移除。</string>
   <string name="outcome_no_lock_attempt">尚未执行锁屏。</string>
   <string name="outcome_no_media_pause">尚未执行媒体暂停判断。</string>
