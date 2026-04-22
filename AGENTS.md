@@ -13,9 +13,10 @@
 - `IdleLock.sln` is the solution entry point.
 - `src/IdleLock.Core/` is a pure `net10.0` domain library. It owns idle-lock policy, activity tracking, settings models, media pause planning, package-list parsing, and diagnostics evaluation. Keep it Android-free.
 - `src/IdleLock.Presentation/` is a `net10.0` MVVM/application-state layer under the `IdleLock.App.Presentation` root namespace. It depends on Core and defines view models, UI state records, commands, text abstractions, and platform abstraction interfaces.
-- `src/IdleLock.App/` is the `net10.0-android` .NET MAUI Android app. It owns Android services, platform infrastructure, XAML views, resources, manifest entries, dependency injection, and the app entry points.
-- `tests/IdleLock.Tests/` is an MSTest project targeting `net10.0`. It tests Core and Presentation behavior only; it does not reference the Android MAUI app.
+- `src/IdleLock.App/` is the `net10.0-android` .NET MAUI Android app. It owns Android services, platform infrastructure, XAML views, app-level resources, Android manifest entries, dependency injection, and the app entry points.
+- `tests/IdleLock.Tests/` is an xUnit v3 project targeting `net10.0`. It tests Core and Presentation behavior only; it does not reference the Android MAUI app.
 - `src/IdleLock.App/Platforms/Android/Resources/` contains source Android resources, including localized strings, drawable XML icons, and the accessibility service config.
+- `.github/workflows/dotnet.yml` is the CI reference: it runs on `windows-latest`, installs .NET `10.0.x`, restores MAUI workloads, restores the solution, runs unit tests, and builds the Android app.
 
 ## Build, Test, and Development Commands
 
@@ -24,6 +25,7 @@ Run commands from the repository root. This checkout is under `/mnt/d/...`, so u
 ```bash
 DOTNET="/mnt/c/Program Files/dotnet/dotnet.exe"
 "$DOTNET" --version
+"$DOTNET" workload restore src/IdleLock.App/IdleLock.App.csproj
 "$DOTNET" restore IdleLock.sln
 "$DOTNET" build IdleLock.sln -c Debug --no-restore
 ```
@@ -39,6 +41,7 @@ Android app build:
 
 ```bash
 DOTNET="/mnt/c/Program Files/dotnet/dotnet.exe"
+"$DOTNET" workload restore src/IdleLock.App/IdleLock.App.csproj
 "$DOTNET" restore src/IdleLock.App/IdleLock.App.csproj
 "$DOTNET" build src/IdleLock.App/IdleLock.App.csproj -c Debug -f net10.0-android --no-restore
 "$DOTNET" build src/IdleLock.App/IdleLock.App.csproj -c Release -f net10.0-android --no-restore
@@ -64,7 +67,7 @@ Configuration flow:
 1. `MainPage.xaml` binds Config UI to `ConfigViewModel`.
 2. `ConfigViewModel` validates disclosure, accessibility permission, timeout range, media pause state, and media app blacklist changes.
 3. Settings are saved through `IIdleLockSettingsStore`; the Android implementation persists to private shared preferences named `idlelock.settings`.
-4. Permission actions open Android settings screens through `AndroidPermissionStatus`.
+4. Permission actions open Android accessibility and notification listener settings screens through `AndroidPermissionStatus`.
 
 Monitoring and lock flow:
 
@@ -79,6 +82,7 @@ Media pause flow:
 1. `IdleLockNotificationListenerService` records listener connection and disconnection diagnostics.
 2. `AndroidMediaPauseController` checks notification listener permission, reads active sessions from `MediaSessionManager`, converts them to `MediaSessionSnapshot`, and delegates eligibility to `MediaPausePlanner`.
 3. The media app blacklist is an exclusion list: blocked packages are not paused; unblocked playing sessions are eligible.
+4. `AndroidMediaAppCatalog` lists installed launchable/media apps for the picker and encodes app icons as PNG bytes for MAUI binding.
 
 Status flow:
 
@@ -89,6 +93,7 @@ Status flow:
 ## Coding Style & Naming Conventions
 
 - Nullable reference types and implicit usings are enabled in all project files.
+- `.editorconfig` keeps CA1416 platform compatibility analysis at warning level; guard platform-specific calls locally instead of disabling the diagnostic globally.
 - Prefer sealed classes and immutable records for state, matching the existing Core and Presentation style.
 - Keep Android APIs in `src/IdleLock.App/Infrastructure`, `src/IdleLock.App/Services`, or `src/IdleLock.App/Platforms/Android`. Do not introduce Android dependencies into Core or Presentation.
 - Register new app services or view models in `MauiProgram.cs` rather than manually constructing them in unrelated pages.
@@ -97,6 +102,7 @@ Status flow:
 
 ## Testing Guidelines
 
+- Tests use xUnit v3 with `[Fact]`; keep new tests consistent with the existing style.
 - Add or update Core tests in `tests/IdleLock.Tests/CoreBehaviorTests.cs` for idle policy, diagnostics, settings, package parsing, and media planning behavior.
 - Add or update Presentation tests in `tests/IdleLock.Tests/PresentationViewModelTests.cs` for view model state, commands, and UI effects.
 - Android service behavior usually needs manual verification because the test project does not reference the MAUI app.
@@ -105,6 +111,8 @@ Status flow:
 ## Environment & Configuration
 
 - No `global.json` is present. Required .NET capability is inferred from `net10.0`, `net10.0-android`, MAUI, and `Microsoft.Maui.Controls` version `10.0.20`.
+- CI uses .NET `10.0.x` and runs `dotnet workload restore` for `src/IdleLock.App/IdleLock.App.csproj` before restore/build.
+- Android release signing secrets for GitHub Actions are stored locally at `C:\Users\LambdaExpress\AppData\Local\IdleLock\GitHubActionsSecrets\20260422-231746\github-actions-secrets.txt`; keep this secrets file and its keystore out of Git.
 - The Android manifest declares `QUERY_ALL_PACKAGES` plus media and launcher query intents for installed-app discovery.
 - Accessibility configuration lives in `src/IdleLock.App/Platforms/Android/Resources/xml/accessibility_service_config.xml`.
 - Settings and diagnostics are device-local shared preferences. Clearing Android app data resets saved settings, diagnostics, and permission disclosure acceptance.
@@ -116,6 +124,7 @@ Status flow:
 - Do not edit generated build output under `bin/` or `obj/`.
 - Do not edit IDE/user artifacts such as `.vs/`, `.vscode/`, `*.user`, or `*.binlog`.
 - Root APK artifacts such as `com.idlelock.app-Signed.apk` are ignored build outputs, not source.
-- `.serena/`, `.stitch/`, `docs/`, and `openspec/` are ignored by `.gitignore` in this checkout. Treat them as local reference or tool state unless the user explicitly asks to work there.
+- `.serena/`, `.stitch/`, and `openspec/` are ignored by `.gitignore` in this checkout. Treat them as local reference or tool state unless the user explicitly asks to work there.
+- `docs/` exists in this checkout but is not listed in the root `.gitignore`; do not assume documentation changes there are ignored.
 - `build-release.bat` is ignored by `.gitignore`; do not treat it as the canonical build contract. Prefer the explicit Windows `dotnet.exe` commands above.
-- Android XML resources under `src/IdleLock.App/Platforms/Android/Resources/` are source files and may be edited when changing app resources. The generated resource code is under `obj/` and must not be hand-edited.
+- Android XML resources under `src/IdleLock.App/Platforms/Android/Resources/` are source files and may be edited when changing app resources. Generated Android manifests, copied resources, and resource designer code under `obj/` must not be hand-edited.
