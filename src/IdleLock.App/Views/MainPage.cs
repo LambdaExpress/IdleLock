@@ -7,11 +7,6 @@ namespace IdleLock.App;
 
 public sealed partial class MainPage : ContentPage
 {
-    private static readonly Color ActiveNavBackground = Color.FromArgb("#00514A");
-    private static readonly Color InactiveNavBackground = Colors.Transparent;
-    private static readonly Color ActiveNavText = Colors.White;
-    private static readonly Color InactiveNavText = Color.FromArgb("#3F4947");
-
     private readonly ConfigViewModel _configViewModel;
     private readonly StatusViewModel _statusViewModel;
     private readonly MediaAppPickerViewModel _pickerViewModel;
@@ -45,6 +40,7 @@ public sealed partial class MainPage : ContentPage
         _configViewModel.MediaAppBlockList.CollectionChanged += (_, _) => RefreshBlockListDisplayItems();
         _configViewModel.EffectRaised += OnConfigEffectRaised;
         _statusViewModel.EffectRaised += OnStatusEffectRaised;
+        BottomNavBar.TabSelected += (_, args) => SelectTab(args.Tab);
 
         RefreshBlockListDisplayItems();
         SelectTab(MainTab.Config);
@@ -73,48 +69,13 @@ public sealed partial class MainPage : ContentPage
         return timer;
     }
 
-    private void OnStatusTabTapped(object? sender, TappedEventArgs e)
-    {
-        SelectTab(MainTab.Status);
-    }
-
-    private void OnConfigTabTapped(object? sender, TappedEventArgs e)
-    {
-        SelectTab(MainTab.Config);
-    }
-
-    private void OnLogsTabTapped(object? sender, TappedEventArgs e)
-    {
-        SelectTab(MainTab.Logs);
-    }
-
     private void SelectTab(MainTab tab)
     {
         StatusContent.IsVisible = tab == MainTab.Status;
         ConfigContent.IsVisible = tab == MainTab.Config;
         LogsContent.IsVisible = tab == MainTab.Logs;
 
-        SetNavItem(
-            StatusNavItem,
-            StatusNavIcon,
-            StatusNavLabel,
-            tab == MainTab.Status,
-            activeIcon: "ic_dashboard_white_24",
-            inactiveIcon: "ic_dashboard_muted_24");
-        SetNavItem(
-            ConfigNavItem,
-            ConfigNavIcon,
-            ConfigNavLabel,
-            tab == MainTab.Config,
-            activeIcon: "ic_settings_white_24",
-            inactiveIcon: "ic_settings_muted_24");
-        SetNavItem(
-            LogsNavItem,
-            LogsNavIcon,
-            LogsNavLabel,
-            tab == MainTab.Logs,
-            activeIcon: "ic_receipt_white_24",
-            inactiveIcon: "ic_receipt_muted_24");
+        BottomNavBar.Select(tab);
 
         if (tab is MainTab.Status or MainTab.Logs)
         {
@@ -125,20 +86,6 @@ public sealed partial class MainPage : ContentPage
             _configViewModel.Refresh();
             RefreshBlockListDisplayItems();
         }
-    }
-
-    private static void SetNavItem(
-        Border container,
-        Image icon,
-        Label label,
-        bool active,
-        string activeIcon,
-        string inactiveIcon)
-    {
-        container.BackgroundColor = active ? ActiveNavBackground : InactiveNavBackground;
-        container.Padding = active ? new Thickness(20, 4) : new Thickness(8);
-        icon.Source = ImageSource.FromFile(active ? activeIcon : inactiveIcon);
-        label.TextColor = active ? ActiveNavText : InactiveNavText;
     }
 
     private void OnTimeoutCompleted(object? sender, EventArgs e)
@@ -284,12 +231,6 @@ public sealed partial class MainPage : ContentPage
             ?.Show();
     }
 
-    private enum MainTab
-    {
-        Status,
-        Config,
-        Logs
-    }
 }
 
 public sealed record MediaAppBlockListDisplayItem(string PackageName, string Label, byte[]? IconPng);

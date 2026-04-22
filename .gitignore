@@ -7,6 +7,5 @@ obj/
 build-release.bat
 com.idlelock.app-Signed.apk
 openspec/
-docs/
 .stitch/
 .serena/

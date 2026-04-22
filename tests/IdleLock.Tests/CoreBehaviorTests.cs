@@ -168,6 +168,64 @@ public sealed class CoreBehaviorTests
     }
 
     [TestMethod]
+    public void MonitoringPlannerStopsSchedulingWhenScreenIsOff()
+    {
+        var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 1 };
+
+        var plan = IdleLockMonitoringPlanner.Plan(
+            settings,
+            accessibilityEnabled: true,
+            screenOn: false,
+            interactionInProgress: false,
+            nowElapsedMilliseconds: 120_000,
+            lastTouchElapsedMilliseconds: 0,
+            maxEvaluationDelayMilliseconds: 30_000);
+
+        Assert.AreEqual(IdleLockMonitoringAction.RecordScreenAlreadyOff, plan.Action);
+        Assert.IsNull(plan.NextEvaluationDelayMilliseconds);
+    }
+
+    [TestMethod]
+    public void MonitoringPlannerCapsNextEvaluationDelay()
+    {
+        var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 5 };
+
+        var plan = IdleLockMonitoringPlanner.Plan(
+            settings,
+            accessibilityEnabled: true,
+            screenOn: true,
+            interactionInProgress: false,
+            nowElapsedMilliseconds: 60_000,
+            lastTouchElapsedMilliseconds: 0,
+            maxEvaluationDelayMilliseconds: 30_000);
+
+        Assert.AreEqual(IdleLockMonitoringAction.None, plan.Action);
+        Assert.AreEqual(30_000, plan.NextEvaluationDelayMilliseconds);
+    }
+
+    [TestMethod]
+    public void MonitoringPlannerRequestsImmediateLockAndCreatesOutcome()
+    {
+        var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 1 };
+
+        var plan = IdleLockMonitoringPlanner.Plan(
+            settings,
+            accessibilityEnabled: true,
+            screenOn: true,
+            interactionInProgress: false,
+            nowElapsedMilliseconds: 60_000,
+            lastTouchElapsedMilliseconds: 0,
+            maxEvaluationDelayMilliseconds: 30_000);
+
+        Assert.AreEqual(IdleLockMonitoringAction.LockScreen, plan.Action);
+        Assert.AreEqual(0, plan.NextEvaluationDelayMilliseconds);
+        Assert.AreEqual(LockOutcomeCode.ActionSent, IdleLockMonitoringPlanner.CreateLockOutcome(plan.Evaluation, true).Code);
+        Assert.AreEqual(
+            LockOutcomeCode.ActionFailedOrUnsupported,
+            IdleLockMonitoringPlanner.CreateLockOutcome(plan.Evaluation, false).Code);
+    }
+
+    [TestMethod]
     public void SettingsStoreRoundTripsNormalizedBlockList()
     {
         var store = new MemorySettingsStore();

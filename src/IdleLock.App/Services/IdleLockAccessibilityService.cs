@@ -6,6 +6,7 @@ using Android.Views.Accessibility;
 using IdleLock.App.Infrastructure;
 using IdleLock.Core.Diagnostics;
 using IdleLock.Core.Idle;
+using IdleLock.Core.Settings;
 
 namespace IdleLock.App.Services;
 
@@ -203,21 +204,13 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
         _handler.RemoveCallbacks(_evaluateRunnable);
 
         var settings = _settingsStore.Load();
-        var evaluation = _activityTracker.Evaluate(
-            settings,
-            accessibilityEnabled: true,
-            nowElapsedMilliseconds: SystemClock.ElapsedRealtime());
-
-        if (evaluation.Reason is LockDecisionReason.MonitoringDisabled or LockDecisionReason.InvalidTimeout or LockDecisionReason.ScreenOff)
+        var plan = CreateMonitoringPlan(settings, SystemClock.ElapsedRealtime());
+        if (!plan.NextEvaluationDelayMilliseconds.HasValue)
         {
             return;
         }
 
-        var delay = evaluation.ShouldLock
-            ? 0
-            : Math.Min(MaxEvaluationDelayMilliseconds, Math.Max(1_000, Convert.ToInt64(evaluation.Remaining.TotalMilliseconds)));
-
-        _handler.PostDelayed(_evaluateRunnable, delay);
+        _handler.PostDelayed(_evaluateRunnable, plan.NextEvaluationDelayMilliseconds.Value);
     }
 
     private void EvaluateIdleState()
@@ -230,14 +223,11 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
         var now = SystemClock.ElapsedRealtime();
         var settings = _settingsStore.Load();
         _diagnosticsStore.RecordMonitoringHeartbeat(_activityTracker.ScreenOn);
-        var evaluation = _activityTracker.Evaluate(
-            settings,
-            accessibilityEnabled: true,
-            nowElapsedMilliseconds: now);
+        var plan = CreateMonitoringPlan(settings, now);
 
-        if (!evaluation.ShouldLock)
+        if (plan.Action != IdleLockMonitoringAction.LockScreen)
         {
-            if (evaluation.Reason == LockDecisionReason.ScreenOff)
+            if (plan.Action == IdleLockMonitoringAction.RecordScreenAlreadyOff)
             {
                 _diagnosticsStore.RecordLockOutcome(LockOutcome.ScreenAlreadyOff);
             }
@@ -251,12 +241,22 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
         var locked = Build.VERSION.SdkInt >= BuildVersionCodes.P &&
             PerformGlobalAction(GlobalAction.LockScreen);
 
-        _diagnosticsStore.RecordLockOutcome(locked
-            ? LockOutcome.ActionSent(evaluation.IdleDuration)
-            : LockOutcome.ActionFailedOrUnsupported);
+        _diagnosticsStore.RecordLockOutcome(IdleLockMonitoringPlanner.CreateLockOutcome(plan.Evaluation, locked));
 
         _activityTracker.RecordTouch(now);
         ScheduleNextEvaluation();
+    }
+
+    private IdleLockMonitoringPlan CreateMonitoringPlan(IdleLockSettings settings, long nowElapsedMilliseconds)
+    {
+        return IdleLockMonitoringPlanner.Plan(
+            settings,
+            accessibilityEnabled: true,
+            _activityTracker.ScreenOn,
+            _activityTracker.InteractionInProgress,
+            nowElapsedMilliseconds,
+            _activityTracker.LastTouchElapsedMilliseconds,
+            MaxEvaluationDelayMilliseconds);
     }
 
     private bool ReadInitialScreenState()

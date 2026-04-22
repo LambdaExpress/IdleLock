@@ -1,4 +1,4 @@
 ﻿[*.cs]
 
-# CA1416: 验证平台兼容性
-dotnet_diagnostic.CA1416.severity = none
+# Keep platform compatibility analysis active and guard platform-specific calls locally.
+dotnet_diagnostic.CA1416.severity = warning

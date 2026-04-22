@@ -10,8 +10,7 @@ public sealed class StatusViewModel : ObservableObject
     private readonly IPermissionStatusProvider _permissionStatusProvider;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ITextProvider _text;
-    private readonly TimeSpan _monitoringStaleAfter;
-    private readonly DiagnosticsTextFormatter _formatter;
+    private readonly StatusUiStateFactory _stateFactory;
     private bool _monitoringReady;
     private string _monitoringStatusText = string.Empty;
     private string _protectionTitle = string.Empty;
@@ -52,8 +51,7 @@ public sealed class StatusViewModel : ObservableObject
         _permissionStatusProvider = permissionStatusProvider;
         _dateTimeProvider = dateTimeProvider;
         _text = text;
-        _monitoringStaleAfter = monitoringStaleAfter;
-        _formatter = new DiagnosticsTextFormatter(text);
+        _stateFactory = new StatusUiStateFactory(text, monitoringStaleAfter);
 
         RefreshCommand = new RelayCommand(() => Refresh());
         OpenAccessibilitySettingsCommand = new RelayCommand(() =>
@@ -248,43 +246,12 @@ public sealed class StatusViewModel : ObservableObject
         bool mediaAccessEnabled,
         DateTimeOffset now)
     {
-        var summary = IdleLockStatusEvaluator.Evaluate(
+        return _stateFactory.Create(
             settings,
             diagnostics,
             accessibilityEnabled,
-            now,
-            _monitoringStaleAfter);
-
-        var lastLockValue = _formatter.FormatLockOutcome(diagnostics.LastLockOutcome);
-        var lastMediaPauseValue = _formatter.FormatMediaPauseOutcome(diagnostics.LastMediaPauseOutcome);
-        var lastTouchValue = _formatter.FormatInstant(diagnostics.LastTouchAt);
-        var touchCountValue = diagnostics.TouchEventCount.ToString("N0");
-
-        return new StatusUiState(
-            summary.MonitoringReady,
-            CreateProtectionState(summary.ProtectionStatus),
-            CreatePermissionState(accessibilityEnabled),
-            CreatePermissionState(mediaAccessEnabled),
-            summary.MonitoringReady
-                ? _text.Get(AppText.DiagnosticsStateActive)
-                : _text.Get(AppText.DiagnosticsStateInactive),
-            _formatter.FormatInstant(diagnostics.LastMonitoringHeartbeatAt),
-            diagnostics.ScreenOn
-                ? _text.Get(AppText.DiagnosticsScreenOn)
-                : _text.Get(AppText.DiagnosticsScreenOff),
-            lastTouchValue,
-            touchCountValue,
-            lastLockValue,
-            lastMediaPauseValue,
-            new LogsUiState(
-                _formatter.FormatInstant(diagnostics.LastLockAttemptAt),
-                lastLockValue,
-                _formatter.FormatInstant(diagnostics.LastMediaPauseAt),
-                lastMediaPauseValue,
-                lastTouchValue,
-                diagnostics.LastTouchAt is null
-                    ? _text.Get(AppText.DiagnosticsNever)
-                    : _text.Format(AppText.LogsTouchDetailFormat, touchCountValue)));
+            mediaAccessEnabled,
+            now);
     }
 
     private void ApplyState(StatusUiState state)
@@ -315,55 +282,6 @@ public sealed class StatusViewModel : ObservableObject
         LogMediaDetail = state.Logs.MediaDetail;
         LogTouchTime = state.Logs.TouchTime;
         LogTouchDetail = state.Logs.TouchDetail;
-    }
-
-    private ProtectionUiState CreateProtectionState(ProtectionStatusKind status)
-    {
-        return status switch
-        {
-            ProtectionStatusKind.ReviewPermissions => new ProtectionUiState(
-                _text.Get(AppText.StatusReviewPermissions),
-                _text.Get(AppText.StatusReviewPermissionsHelper),
-                StatusTone.Error),
-            ProtectionStatusKind.IdleLockOff => new ProtectionUiState(
-                _text.Get(AppText.StatusIdleLockOff),
-                _text.Get(AppText.StatusIdleLockOffHelper),
-                StatusTone.Muted),
-            ProtectionStatusKind.AccessibilityRequired => new ProtectionUiState(
-                _text.Get(AppText.StatusAccessibilityRequired),
-                _text.Get(AppText.StatusAccessibilityRequiredHelper),
-                StatusTone.Error),
-            ProtectionStatusKind.ServiceNotRunning => new ProtectionUiState(
-                _text.Get(AppText.StatusServiceNotRunning),
-                _text.Get(AppText.StatusServiceNotRunningHelper),
-                StatusTone.Error),
-            ProtectionStatusKind.LockUnsupported => new ProtectionUiState(
-                _text.Get(AppText.StatusLockUnsupported),
-                _text.Get(AppText.StatusLockUnsupportedHelper),
-                StatusTone.Error),
-            ProtectionStatusKind.LockVerified => new ProtectionUiState(
-                _text.Get(AppText.StatusLockVerified),
-                _text.Get(AppText.StatusLockVerifiedHelper),
-                StatusTone.Primary),
-            _ => new ProtectionUiState(
-                _text.Get(AppText.StatusMonitoringReady),
-                _text.Get(AppText.StatusMonitoringReadyHelper),
-                StatusTone.Primary)
-        };
-    }
-
-    private PermissionUiState CreatePermissionState(bool enabled)
-    {
-        return new PermissionUiState(
-            enabled,
-            enabled
-                ? _text.Get(AppText.StatusEnabled)
-                : _text.Get(AppText.StatusDisabled),
-            enabled
-                ? _text.Get(AppText.ActionOpenPermissionSettings)
-                : _text.Get(AppText.ActionEnablePermission),
-            enabled ? StatusTone.Primary : StatusTone.Error,
-            HighlightAction: !enabled);
     }
 
     private void RaiseEffect(UiEffect effect)
