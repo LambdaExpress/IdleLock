@@ -9,8 +9,8 @@
     <Nullable>enable</Nullable>
     <ApplicationId>com.idlelock.app</ApplicationId>
     <ApplicationTitle>IdleLock</ApplicationTitle>
-    <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>1.1.0</ApplicationDisplayVersion>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
     <AndroidManifest>Platforms\Android\AndroidManifest.xml</AndroidManifest>

@@ -134,7 +134,24 @@ jobs:
         id: stage_apk
         shell: pwsh
         run: |
-          $releaseTag = "v1.0.${{ github.run_number }}"
+          [xml]$project = Get-Content "src/IdleLock.App/IdleLock.App.csproj"
+          $displayVersion = $project.Project.PropertyGroup.ApplicationDisplayVersion | Select-Object -First 1
+          $versionCode = $project.Project.PropertyGroup.ApplicationVersion | Select-Object -First 1
+
+          if ([string]::IsNullOrWhiteSpace($displayVersion)) {
+            throw "ApplicationDisplayVersion is missing from IdleLock.App.csproj."
+          }
+
+          if ([string]::IsNullOrWhiteSpace($versionCode)) {
+            throw "ApplicationVersion is missing from IdleLock.App.csproj."
+          }
+
+          $displayVersion = $displayVersion.Trim()
+          if ($displayVersion.StartsWith("v", [System.StringComparison]::OrdinalIgnoreCase)) {
+            $displayVersion = $displayVersion.Substring(1)
+          }
+
+          $releaseTag = "v$displayVersion"
           $assetName = "IdleLock-android-arm64-$releaseTag.apk"
           $releaseDir = Join-Path $env:GITHUB_WORKSPACE "release"
 
