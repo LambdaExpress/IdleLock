@@ -74,6 +74,24 @@ public sealed class CoreBehaviorTests
     }
 
     [TestMethod]
+    public void ActivityTrackerDoesNotLockDuringActiveTouchInteraction()
+    {
+        var tracker = new IdleActivityTracker();
+        var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 1 };
+
+        tracker.Start(0, screenOn: true);
+        tracker.BeginInteraction(10_000);
+
+        var activeInteractionEvaluation = tracker.Evaluate(settings, true, 120_000);
+        Assert.IsFalse(activeInteractionEvaluation.ShouldLock);
+        Assert.AreEqual(LockDecisionReason.InteractionInProgress, activeInteractionEvaluation.Reason);
+
+        tracker.EndInteraction(120_000);
+        Assert.IsFalse(tracker.Evaluate(settings, true, 150_000).ShouldLock);
+        Assert.IsTrue(tracker.Evaluate(settings, true, 180_000).ShouldLock);
+    }
+
+    [TestMethod]
     public void SettingsStoreRoundTripsNormalizedBlockList()
     {
         var store = new MemorySettingsStore();

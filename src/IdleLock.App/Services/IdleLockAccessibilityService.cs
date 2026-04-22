@@ -41,6 +41,7 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
     private readonly IdleActivityTracker _activityTracker = new();
     private long _lastTouchDiagnosticsFlushElapsedMilliseconds;
     private long _pendingTouchEventCount;
+    private long _pendingLastTouchAtUnixMilliseconds;
     private bool _pendingTouchScreenOn = true;
 
     protected override void OnServiceConnected()
@@ -72,8 +73,20 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
         if (IsUserActivityEvent(e.EventType))
         {
             var now = SystemClock.ElapsedRealtime();
-            _activityTracker.RecordTouch(now);
-            QueueTouchDiagnostics(now, _activityTracker.ScreenOn);
+            if (HasEventType(e.EventType, EventTypes.TouchInteractionStart))
+            {
+                _activityTracker.BeginInteraction(now);
+            }
+            else if (HasEventType(e.EventType, EventTypes.TouchInteractionEnd))
+            {
+                _activityTracker.EndInteraction(now);
+            }
+            else
+            {
+                _activityTracker.RecordTouch(now);
+            }
+
+            QueueTouchDiagnostics(now, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), _activityTracker.ScreenOn);
             ScheduleNextEvaluation();
         }
     }
@@ -104,7 +117,7 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
         base.OnDestroy();
     }
 
-    private void QueueTouchDiagnostics(long nowElapsedMilliseconds, bool screenOn)
+    private void QueueTouchDiagnostics(long nowElapsedMilliseconds, long lastTouchAtUnixMilliseconds, bool screenOn)
     {
         if (_handler is null || _touchDiagnosticsFlushRunnable is null)
         {
@@ -112,6 +125,7 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
         }
 
         _pendingTouchEventCount++;
+        _pendingLastTouchAtUnixMilliseconds = lastTouchAtUnixMilliseconds;
         _pendingTouchScreenOn = screenOn;
 
         if (_lastTouchDiagnosticsFlushElapsedMilliseconds == 0 ||
@@ -140,10 +154,11 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
             return;
         }
 
-        _diagnosticsStore.RecordTouch(_pendingTouchScreenOn, _pendingTouchEventCount);
+        _diagnosticsStore.RecordTouch(_pendingTouchScreenOn, _pendingTouchEventCount, _pendingLastTouchAtUnixMilliseconds);
         _diagnosticsStore.RecordMonitoringHeartbeat(_pendingTouchScreenOn);
         _lastTouchDiagnosticsFlushElapsedMilliseconds = nowElapsedMilliseconds;
         _pendingTouchEventCount = 0;
+        _pendingLastTouchAtUnixMilliseconds = 0;
     }
 
     private void RegisterScreenReceiver()
@@ -252,7 +267,12 @@ public sealed class IdleLockAccessibilityService : AccessibilityService
 
     private static bool IsUserActivityEvent(EventTypes eventType)
     {
-        return (UserActivityEventTypes & eventType) != 0;
+        return HasEventType(UserActivityEventTypes, eventType);
+    }
+
+    private static bool HasEventType(EventTypes eventTypes, EventTypes eventType)
+    {
+        return (eventTypes & eventType) != 0;
     }
 
     private void ConfigureServiceInfo()

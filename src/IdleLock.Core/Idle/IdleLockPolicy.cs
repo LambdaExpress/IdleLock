@@ -9,7 +9,8 @@ public static class IdleLockPolicy
         bool accessibilityEnabled,
         bool screenOn,
         long nowElapsedMilliseconds,
-        long lastTouchElapsedMilliseconds)
+        long lastTouchElapsedMilliseconds,
+        bool interactionInProgress = false)
     {
         if (!settings.IdleLockEnabled)
         {
@@ -24,6 +25,11 @@ public static class IdleLockPolicy
         if (!screenOn)
         {
             return LockEvaluation.NotReady(LockDecisionReason.ScreenOff);
+        }
+
+        if (interactionInProgress)
+        {
+            return LockEvaluation.NotReady(LockDecisionReason.InteractionInProgress);
         }
 
         var timeoutValidation = IdleLockSettings.ValidateTimeoutMinutes(settings.TimeoutMinutes);
@@ -64,5 +70,6 @@ public enum LockDecisionReason
     MonitoringDisabled,
     AccessibilityDisabled,
     ScreenOff,
-    InvalidTimeout
+    InvalidTimeout,
+    InteractionInProgress
 }

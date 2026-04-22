@@ -44,12 +44,12 @@ public sealed class AndroidDiagnosticsStore
         };
     }
 
-    public void RecordTouch(bool screenOn, long touchEventCountDelta = 1)
+    public void RecordTouch(bool screenOn, long touchEventCountDelta = 1, long? lastTouchAtUnixMilliseconds = null)
     {
         var preferences = Preferences;
         var count = preferences.GetLong(TouchEventCountKey, 0) + Math.Max(0, touchEventCountDelta);
         var editor = preferences.Edit()!;
-        editor.PutLong(LastTouchAtKey, Now());
+        editor.PutLong(LastTouchAtKey, lastTouchAtUnixMilliseconds ?? Now());
         editor.PutLong(TouchEventCountKey, count);
         editor.PutBoolean(ScreenOnKey, screenOn);
         editor.Apply();
