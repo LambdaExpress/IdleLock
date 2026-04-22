@@ -1,14 +1,13 @@
 using IdleLock.App.Presentation;
 using IdleLock.Core.Diagnostics;
 using IdleLock.Core.Settings;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Xunit;
 
 namespace IdleLock.Tests;
 
-[TestClass]
 public sealed class PresentationViewModelTests
 {
-    [TestMethod]
+    [Fact]
     public void ConfigToggleRequiresAccessibilityBeforeEnablingIdleLock()
     {
         var store = new MemorySettingsStore();
@@ -20,12 +19,12 @@ public sealed class PresentationViewModelTests
 
         viewModel.ToggleIdleLockCommand.Execute(null);
 
-        Assert.IsFalse(viewModel.IdleLockEnabled);
-        Assert.AreEqual(UiEffectKind.ShowAccessibilityRequiredDialog, effect?.Kind);
-        Assert.IsFalse(store.Load().IdleLockEnabled);
+        Assert.False(viewModel.IdleLockEnabled);
+        Assert.Equal(UiEffectKind.ShowAccessibilityRequiredDialog, effect?.Kind);
+        Assert.False(store.Load().IdleLockEnabled);
     }
 
-    [TestMethod]
+    [Fact]
     public void ConfigTimeoutValidationEmitsSingleMessageEffect()
     {
         var store = new MemorySettingsStore();
@@ -39,12 +38,12 @@ public sealed class PresentationViewModelTests
         viewModel.TimeoutText = "0";
         viewModel.SaveTimeoutCommand.Execute(null);
 
-        Assert.AreEqual(UiEffectKind.ShowMessage, effect?.Kind);
-        Assert.AreEqual(AppText.ErrorTimeoutRange, effect?.Message);
-        Assert.AreEqual(IdleLockSettings.Defaults.TimeoutMinutes, store.Load().TimeoutMinutes);
+        Assert.Equal(UiEffectKind.ShowMessage, effect?.Kind);
+        Assert.Equal(AppText.ErrorTimeoutRange, effect?.Message);
+        Assert.Equal(IdleLockSettings.Defaults.TimeoutMinutes, store.Load().TimeoutMinutes);
     }
 
-    [TestMethod]
+    [Fact]
     public void StatusRefreshPublishesDiagnosticsProperties()
     {
         var now = DateTimeOffset.Parse("2026-04-22T00:00:00+00:00");
@@ -71,12 +70,12 @@ public sealed class PresentationViewModelTests
 
         viewModel.RefreshCommand.Execute(null);
 
-        Assert.IsTrue(viewModel.MonitoringReady);
-        Assert.AreEqual(AppText.StatusMonitoringReady, viewModel.ProtectionTitle);
-        Assert.AreEqual(AppText.DiagnosticsStateActive, viewModel.MonitoringValue);
+        Assert.True(viewModel.MonitoringReady);
+        Assert.Equal(AppText.StatusMonitoringReady, viewModel.ProtectionTitle);
+        Assert.Equal(AppText.DiagnosticsStateActive, viewModel.MonitoringValue);
     }
 
-    [TestMethod]
+    [Fact]
     public void MediaPickerFiltersAndConfirmsSelection()
     {
         var viewModel = new MediaAppPickerViewModel();
@@ -93,14 +92,14 @@ public sealed class PresentationViewModelTests
         viewModel.ToggleSelectionCommand.Execute("com.video");
         viewModel.ConfirmSelectionCommand.Execute(null);
 
-        Assert.AreEqual(1, viewModel.Items.Count);
-        CollectionAssert.AreEqual(icon, viewModel.Items[0].IconPng);
+        var item = Assert.Single(viewModel.Items);
+        Assert.Equal(icon, item.IconPng);
         AssertSequence(["com.initial", "com.video"], confirmed ?? []);
     }
 
     private static void AssertSequence<T>(IReadOnlyList<T> expected, IReadOnlyList<T> actual)
     {
-        CollectionAssert.AreEqual(expected.ToArray(), actual.ToArray());
+        Assert.Equal(expected, actual);
     }
 }
 

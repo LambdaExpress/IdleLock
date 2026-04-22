@@ -2,31 +2,30 @@ using IdleLock.Core.Diagnostics;
 using IdleLock.Core.Idle;
 using IdleLock.Core.Media;
 using IdleLock.Core.Settings;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Xunit;
 
 namespace IdleLock.Tests;
 
-[TestClass]
 public sealed class CoreBehaviorTests
 {
-    [TestMethod]
+    [Fact]
     public void DefaultsRequireExplicitOptIn()
     {
-        Assert.IsFalse(IdleLockSettings.Defaults.PermissionDisclosureAccepted);
-        Assert.IsFalse(IdleLockSettings.Defaults.IdleLockEnabled);
-        Assert.IsFalse(IdleLockSettings.Defaults.MediaPauseEnabled);
+        Assert.False(IdleLockSettings.Defaults.PermissionDisclosureAccepted);
+        Assert.False(IdleLockSettings.Defaults.IdleLockEnabled);
+        Assert.False(IdleLockSettings.Defaults.MediaPauseEnabled);
     }
 
-    [TestMethod]
+    [Fact]
     public void DiagnosticsDefaultsUseStructuredOutcomes()
     {
         var diagnostics = new IdleLockDiagnostics();
 
-        Assert.AreEqual(LockOutcomeCode.NoAttempt, diagnostics.LastLockOutcome.Code);
-        Assert.AreEqual(MediaPauseOutcomeCode.NoDecision, diagnostics.LastMediaPauseOutcome.Code);
+        Assert.Equal(LockOutcomeCode.NoAttempt, diagnostics.LastLockOutcome.Code);
+        Assert.Equal(MediaPauseOutcomeCode.NoDecision, diagnostics.LastMediaPauseOutcome.Code);
     }
 
-    [TestMethod]
+    [Fact]
     public void StatusEvaluatorRequiresAcceptedDisclosureFirst()
     {
         var now = DateTimeOffset.Parse("2026-04-22T00:00:00+00:00");
@@ -44,11 +43,11 @@ public sealed class CoreBehaviorTests
             now,
             TimeSpan.FromSeconds(90));
 
-        Assert.IsTrue(summary.MonitoringReady);
-        Assert.AreEqual(ProtectionStatusKind.ReviewPermissions, summary.ProtectionStatus);
+        Assert.True(summary.MonitoringReady);
+        Assert.Equal(ProtectionStatusKind.ReviewPermissions, summary.ProtectionStatus);
     }
 
-    [TestMethod]
+    [Fact]
     public void StatusEvaluatorTreatsStaleHeartbeatAsServiceNotRunning()
     {
         var now = DateTimeOffset.Parse("2026-04-22T00:00:00+00:00");
@@ -70,12 +69,12 @@ public sealed class CoreBehaviorTests
             now,
             TimeSpan.FromSeconds(90));
 
-        Assert.IsFalse(summary.MonitoringReady);
-        Assert.IsFalse(summary.MonitoringFresh);
-        Assert.AreEqual(ProtectionStatusKind.ServiceNotRunning, summary.ProtectionStatus);
+        Assert.False(summary.MonitoringReady);
+        Assert.False(summary.MonitoringFresh);
+        Assert.Equal(ProtectionStatusKind.ServiceNotRunning, summary.ProtectionStatus);
     }
 
-    [TestMethod]
+    [Fact]
     public void StatusEvaluatorReportsUnsupportedLockAfterFreshService()
     {
         var now = DateTimeOffset.Parse("2026-04-22T00:00:00+00:00");
@@ -98,39 +97,39 @@ public sealed class CoreBehaviorTests
             now,
             TimeSpan.FromSeconds(90));
 
-        Assert.IsTrue(summary.MonitoringReady);
-        Assert.AreEqual(ProtectionStatusKind.LockUnsupported, summary.ProtectionStatus);
+        Assert.True(summary.MonitoringReady);
+        Assert.Equal(ProtectionStatusKind.LockUnsupported, summary.ProtectionStatus);
     }
 
-    [TestMethod]
+    [Fact]
     public void TimeoutValidationRejectsOutOfRangeValues()
     {
-        Assert.IsFalse(IdleLockSettings.ValidateTimeoutMinutes(0).IsValid);
-        Assert.IsFalse(IdleLockSettings.ValidateTimeoutMinutes(IdleLockSettings.MaximumTimeoutMinutes + 1).IsValid);
-        Assert.IsTrue(IdleLockSettings.ValidateTimeoutMinutes(IdleLockSettings.MinimumTimeoutMinutes).IsValid);
+        Assert.False(IdleLockSettings.ValidateTimeoutMinutes(0).IsValid);
+        Assert.False(IdleLockSettings.ValidateTimeoutMinutes(IdleLockSettings.MaximumTimeoutMinutes + 1).IsValid);
+        Assert.True(IdleLockSettings.ValidateTimeoutMinutes(IdleLockSettings.MinimumTimeoutMinutes).IsValid);
     }
 
-    [TestMethod]
+    [Fact]
     public void IdlePolicyWaitsUntilTimeout()
     {
         var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 5 };
         var evaluation = IdleLockPolicy.Evaluate(settings, true, true, 240_000, 0);
 
-        Assert.IsFalse(evaluation.ShouldLock);
-        Assert.AreEqual(LockDecisionReason.TimeoutNotElapsed, evaluation.Reason);
+        Assert.False(evaluation.ShouldLock);
+        Assert.Equal(LockDecisionReason.TimeoutNotElapsed, evaluation.Reason);
     }
 
-    [TestMethod]
+    [Fact]
     public void IdlePolicyLocksWhenTimeoutElapses()
     {
         var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 5 };
         var evaluation = IdleLockPolicy.Evaluate(settings, true, true, 300_000, 0);
 
-        Assert.IsTrue(evaluation.ShouldLock);
-        Assert.AreEqual(LockDecisionReason.ReadyToLock, evaluation.Reason);
+        Assert.True(evaluation.ShouldLock);
+        Assert.Equal(LockDecisionReason.ReadyToLock, evaluation.Reason);
     }
 
-    [TestMethod]
+    [Fact]
     public void ActivityTrackerResetsTouchAndScreenState()
     {
         var tracker = new IdleActivityTracker();
@@ -138,18 +137,18 @@ public sealed class CoreBehaviorTests
 
         tracker.Start(0, screenOn: true);
         tracker.RecordTouch(30_000);
-        Assert.IsFalse(tracker.Evaluate(settings, true, 70_000).ShouldLock);
+        Assert.False(tracker.Evaluate(settings, true, 70_000).ShouldLock);
 
         tracker.SetScreenState(screenOn: false, 120_000);
         var screenOffEvaluation = tracker.Evaluate(settings, true, 300_000);
-        Assert.IsFalse(screenOffEvaluation.ShouldLock);
-        Assert.AreEqual(LockDecisionReason.ScreenOff, screenOffEvaluation.Reason);
+        Assert.False(screenOffEvaluation.ShouldLock);
+        Assert.Equal(LockDecisionReason.ScreenOff, screenOffEvaluation.Reason);
 
         tracker.SetScreenState(screenOn: true, 300_000);
-        Assert.IsFalse(tracker.Evaluate(settings, true, 330_000).ShouldLock);
+        Assert.False(tracker.Evaluate(settings, true, 330_000).ShouldLock);
     }
 
-    [TestMethod]
+    [Fact]
     public void ActivityTrackerDoesNotLockDuringActiveTouchInteraction()
     {
         var tracker = new IdleActivityTracker();
@@ -159,15 +158,15 @@ public sealed class CoreBehaviorTests
         tracker.BeginInteraction(10_000);
 
         var activeInteractionEvaluation = tracker.Evaluate(settings, true, 120_000);
-        Assert.IsFalse(activeInteractionEvaluation.ShouldLock);
-        Assert.AreEqual(LockDecisionReason.InteractionInProgress, activeInteractionEvaluation.Reason);
+        Assert.False(activeInteractionEvaluation.ShouldLock);
+        Assert.Equal(LockDecisionReason.InteractionInProgress, activeInteractionEvaluation.Reason);
 
         tracker.EndInteraction(120_000);
-        Assert.IsFalse(tracker.Evaluate(settings, true, 150_000).ShouldLock);
-        Assert.IsTrue(tracker.Evaluate(settings, true, 180_000).ShouldLock);
+        Assert.False(tracker.Evaluate(settings, true, 150_000).ShouldLock);
+        Assert.True(tracker.Evaluate(settings, true, 180_000).ShouldLock);
     }
 
-    [TestMethod]
+    [Fact]
     public void MonitoringPlannerStopsSchedulingWhenScreenIsOff()
     {
         var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 1 };
@@ -181,11 +180,11 @@ public sealed class CoreBehaviorTests
             lastTouchElapsedMilliseconds: 0,
             maxEvaluationDelayMilliseconds: 30_000);
 
-        Assert.AreEqual(IdleLockMonitoringAction.RecordScreenAlreadyOff, plan.Action);
-        Assert.IsNull(plan.NextEvaluationDelayMilliseconds);
+        Assert.Equal(IdleLockMonitoringAction.RecordScreenAlreadyOff, plan.Action);
+        Assert.Null(plan.NextEvaluationDelayMilliseconds);
     }
 
-    [TestMethod]
+    [Fact]
     public void MonitoringPlannerCapsNextEvaluationDelay()
     {
         var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 5 };
@@ -199,11 +198,11 @@ public sealed class CoreBehaviorTests
             lastTouchElapsedMilliseconds: 0,
             maxEvaluationDelayMilliseconds: 30_000);
 
-        Assert.AreEqual(IdleLockMonitoringAction.None, plan.Action);
-        Assert.AreEqual(30_000, plan.NextEvaluationDelayMilliseconds);
+        Assert.Equal(IdleLockMonitoringAction.None, plan.Action);
+        Assert.Equal(30_000, plan.NextEvaluationDelayMilliseconds);
     }
 
-    [TestMethod]
+    [Fact]
     public void MonitoringPlannerRequestsImmediateLockAndCreatesOutcome()
     {
         var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true, TimeoutMinutes = 1 };
@@ -217,15 +216,15 @@ public sealed class CoreBehaviorTests
             lastTouchElapsedMilliseconds: 0,
             maxEvaluationDelayMilliseconds: 30_000);
 
-        Assert.AreEqual(IdleLockMonitoringAction.LockScreen, plan.Action);
-        Assert.AreEqual(0, plan.NextEvaluationDelayMilliseconds);
-        Assert.AreEqual(LockOutcomeCode.ActionSent, IdleLockMonitoringPlanner.CreateLockOutcome(plan.Evaluation, true).Code);
-        Assert.AreEqual(
+        Assert.Equal(IdleLockMonitoringAction.LockScreen, plan.Action);
+        Assert.Equal(0, plan.NextEvaluationDelayMilliseconds);
+        Assert.Equal(LockOutcomeCode.ActionSent, IdleLockMonitoringPlanner.CreateLockOutcome(plan.Evaluation, true).Code);
+        Assert.Equal(
             LockOutcomeCode.ActionFailedOrUnsupported,
             IdleLockMonitoringPlanner.CreateLockOutcome(plan.Evaluation, false).Code);
     }
 
-    [TestMethod]
+    [Fact]
     public void SettingsStoreRoundTripsNormalizedBlockList()
     {
         var store = new MemorySettingsStore();
@@ -239,11 +238,11 @@ public sealed class CoreBehaviorTests
         store.Save(settings);
         var loaded = store.Load();
 
-        Assert.AreEqual(10, loaded.TimeoutMinutes);
+        Assert.Equal(10, loaded.TimeoutMinutes);
         AssertSequence(["com.video.app", "org.example.player"], loaded.MediaAppBlockList);
     }
 
-    [TestMethod]
+    [Fact]
     public void MediaPlannerSkipsBlockedPlayback()
     {
         var settings = IdleLockSettings.Defaults with
@@ -257,11 +256,11 @@ public sealed class CoreBehaviorTests
             mediaAccessGranted: true,
             [new MediaSessionSnapshot("com.video.app", IsPlaying: true)]);
 
-        Assert.AreEqual(MediaPausePlanKind.NoEligiblePlayback, plan.Kind);
-        Assert.AreEqual(0, plan.EligibleSessions.Count);
+        Assert.Equal(MediaPausePlanKind.NoEligiblePlayback, plan.Kind);
+        Assert.Empty(plan.EligibleSessions);
     }
 
-    [TestMethod]
+    [Fact]
     public void MediaPlannerSelectsSingleUnblockedPlayingSession()
     {
         var plan = MediaPausePlanner.Plan(
@@ -273,12 +272,12 @@ public sealed class CoreBehaviorTests
             mediaAccessGranted: true,
             [new MediaSessionSnapshot("com.video.app", IsPlaying: true)]);
 
-        Assert.AreEqual(MediaPausePlanKind.PauseEligiblePlayback, plan.Kind);
-        Assert.AreEqual(1, plan.EligibleSessions.Count);
-        Assert.AreEqual("com.video.app", plan.EligibleSessions[0].PackageName);
+        Assert.Equal(MediaPausePlanKind.PauseEligiblePlayback, plan.Kind);
+        var eligibleSession = Assert.Single(plan.EligibleSessions);
+        Assert.Equal("com.video.app", eligibleSession.PackageName);
     }
 
-    [TestMethod]
+    [Fact]
     public void MediaPlannerSelectsUnblockedPlayingSessions()
     {
         var settings = IdleLockSettings.Defaults with
@@ -297,13 +296,13 @@ public sealed class CoreBehaviorTests
                 new MediaSessionSnapshot("com.audio.app", IsPlaying: true)
             ]);
 
-        Assert.AreEqual(MediaPausePlanKind.PauseEligiblePlayback, plan.Kind);
-        Assert.AreEqual(2, plan.EligibleSessions.Count);
-        Assert.AreEqual("com.video.app", plan.EligibleSessions[0].PackageName);
-        Assert.AreEqual("com.audio.app", plan.EligibleSessions[1].PackageName);
+        Assert.Equal(MediaPausePlanKind.PauseEligiblePlayback, plan.Kind);
+        Assert.Equal(2, plan.EligibleSessions.Count);
+        Assert.Equal("com.video.app", plan.EligibleSessions[0].PackageName);
+        Assert.Equal("com.audio.app", plan.EligibleSessions[1].PackageName);
     }
 
-    [TestMethod]
+    [Fact]
     public void MediaPlannerRequiresMediaAccess()
     {
         var plan = MediaPausePlanner.Plan(
@@ -311,13 +310,13 @@ public sealed class CoreBehaviorTests
             mediaAccessGranted: false,
             [new MediaSessionSnapshot("com.video.app", IsPlaying: true)]);
 
-        Assert.AreEqual(MediaPausePlanKind.MissingPermission, plan.Kind);
-        Assert.AreEqual(0, plan.EligibleSessions.Count);
+        Assert.Equal(MediaPausePlanKind.MissingPermission, plan.Kind);
+        Assert.Empty(plan.EligibleSessions);
     }
 
     private static void AssertSequence<T>(IReadOnlyList<T> expected, IReadOnlyList<T> actual)
     {
-        CollectionAssert.AreEqual(expected.ToArray(), actual.ToArray());
+        Assert.Equal(expected, actual);
     }
 }
 
