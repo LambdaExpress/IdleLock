@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="IdleLock.App.SettingsPage"
+    x:Name="SettingsRoot"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:app="clr-namespace:IdleLock.App"
+    xmlns:presentation="clr-namespace:IdleLock.App.Presentation;assembly=IdleLock.Presentation"
+    x:DataType="presentation:ConfigViewModel"
+    BackgroundColor="{StaticResource BackgroundColor}"
+    Padding="18,18,18,0">
+
+    <ScrollView>
+        <VerticalStackLayout Spacing="16">
+            <Label Style="{StaticResource HeaderLabel}" Text="{app:Text screen_config_title}" />
+            <Label Style="{StaticResource BodyLabel}" Text="{app:Text header_subtitle}" />
+
+            <Border Style="{StaticResource PanelBorder}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Style="{StaticResource SectionLabel}" Text="{app:Text section_setup_guide}" />
+                    <Label
+                        FontAttributes="Bold"
+                        FontSize="20"
+                        Text="{app:Text setup_disclosure_title}"
+                        TextColor="{StaticResource TextColor}" />
+                    <Label Style="{StaticResource BodyLabel}" Text="{Binding DisclosureText}" />
+                    <Button
+                        Command="{Binding AcceptPermissionDisclosureCommand}"
+                        IsVisible="{Binding DisclosureActionVisible}"
+                        Style="{StaticResource PrimaryButton}"
+                        Text="{app:Text action_accept_disclosure}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource PanelBorder}">
+                <VerticalStackLayout Spacing="14">
+                    <Label Style="{StaticResource SectionLabel}" Text="{app:Text section_settings}" />
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <VerticalStackLayout Spacing="2">
+                            <Label
+                                FontAttributes="Bold"
+                                FontSize="16"
+                                Text="{app:Text setting_idle_lock_title}"
+                                TextColor="{StaticResource TextColor}" />
+                            <Label Style="{StaticResource BodyLabel}" Text="{app:Text setting_idle_lock_helper}" />
+                        </VerticalStackLayout>
+                        <Button
+                            Grid.Column="1"
+                            Command="{Binding ToggleIdleLockCommand}"
+                            Style="{StaticResource PrimaryButton}"
+                            Text="{Binding IdleLockStatusText}" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <VerticalStackLayout Spacing="2">
+                            <Label
+                                FontAttributes="Bold"
+                                FontSize="16"
+                                Text="{app:Text setting_timeout_title}"
+                                TextColor="{StaticResource TextColor}" />
+                            <Label Style="{StaticResource BodyLabel}" Text="{app:Text setting_timeout_helper}" />
+                        </VerticalStackLayout>
+                        <Entry
+                            Grid.Column="1"
+                            BackgroundColor="{StaticResource SurfaceMutedColor}"
+                            Completed="OnTimeoutCompleted"
+                            Keyboard="Numeric"
+                            Placeholder="{app:Text setting_timeout_hint}"
+                            Text="{Binding TimeoutText, Mode=TwoWay}"
+                            TextColor="{StaticResource TextColor}"
+                            Unfocused="OnTimeoutUnfocused"
+                            WidthRequest="96" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <VerticalStackLayout Spacing="2">
+                            <Label
+                                FontAttributes="Bold"
+                                FontSize="16"
+                                Text="{app:Text setting_media_pause_title}"
+                                TextColor="{StaticResource TextColor}" />
+                            <Label Style="{StaticResource BodyLabel}" Text="{app:Text setting_media_pause_helper}" />
+                        </VerticalStackLayout>
+                        <Button
+                            Grid.Column="1"
+                            Command="{Binding ToggleMediaPauseCommand}"
+                            Style="{StaticResource PrimaryButton}"
+                            Text="{Binding MediaPauseStatusText}" />
+                    </Grid>
+
+                    <Label Style="{StaticResource SectionLabel}" Text="{app:Text setting_blocklist_title}" />
+                    <Label Style="{StaticResource BodyLabel}" Text="{app:Text setting_blocklist_helper}" />
+                    <CollectionView
+                        EmptyView="{app:Text setting_blocklist_empty}"
+                        ItemsSource="{Binding MediaAppBlockList}"
+                        SelectionMode="None">
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Padding="0,8">
+                                    <Label
+                                        FontSize="14"
+                                        Text="{Binding .}"
+                                        TextColor="{StaticResource TextColor}"
+                                        VerticalOptions="Center" />
+                                    <Button
+                                        Grid.Column="1"
+                                        Command="{Binding BindingContext.RemoveMediaAppCommand, Source={x:Reference SettingsRoot}}"
+                                        CommandParameter="{Binding .}"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Text="{app:Text action_remove_media_app}" />
+                                </Grid>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+                    <Button
+                        Command="{Binding OpenMediaPickerCommand}"
+                        Style="{StaticResource PrimaryButton}"
+                        Text="{app:Text action_select_media_apps}" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

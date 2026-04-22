@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="IdleLock.App.StatusPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:app="clr-namespace:IdleLock.App"
+    xmlns:presentation="clr-namespace:IdleLock.App.Presentation;assembly=IdleLock.Presentation"
+    x:DataType="presentation:StatusViewModel"
+    BackgroundColor="{StaticResource BackgroundColor}"
+    Padding="18,18,18,0">
+    <ContentPage.Resources>
+        <app:StatusToneColorConverter x:Key="StatusToneColorConverter" />
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Spacing="16">
+            <Label Style="{StaticResource HeaderLabel}" Text="{app:Text screen_status_title}" />
+            <Label Style="{StaticResource BodyLabel}" Text="{app:Text screen_status_subtitle}" />
+
+            <Border
+                BackgroundColor="{StaticResource SurfaceMutedColor}"
+                HorizontalOptions="Start"
+                Padding="12,6"
+                StrokeThickness="0">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="8" />
+                </Border.StrokeShape>
+                <Label
+                    FontAttributes="Bold"
+                    FontSize="13"
+                    Text="{Binding MonitoringStatusText}"
+                    TextColor="{StaticResource PrimaryColor}" />
+            </Border>
+
+            <Border Style="{StaticResource PanelBorder}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Style="{StaticResource SectionLabel}" Text="{app:Text section_protection_status}" />
+                    <Label
+                        FontAttributes="Bold"
+                        FontSize="20"
+                        Text="{Binding ProtectionTitle}"
+                        TextColor="{Binding ProtectionTone, Converter={StaticResource StatusToneColorConverter}}" />
+                    <Label Style="{StaticResource BodyLabel}" Text="{Binding ProtectionHelper}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource PanelBorder}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Style="{StaticResource SectionLabel}" Text="{app:Text section_system_readiness}" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text permission_accessibility_title}" />
+                        <Label
+                            Grid.Column="1"
+                            Style="{StaticResource ValueLabel}"
+                            Text="{Binding AccessibilityStatusText}" />
+                    </Grid>
+                    <Button
+                        Command="{Binding OpenAccessibilitySettingsCommand}"
+                        Style="{StaticResource PrimaryButton}"
+                        Text="{Binding AccessibilityActionText}" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text permission_media_title}" />
+                        <Label
+                            Grid.Column="1"
+                            Style="{StaticResource ValueLabel}"
+                            Text="{Binding MediaStatusText}" />
+                    </Grid>
+                    <Button
+                        Command="{Binding OpenNotificationSettingsCommand}"
+                        Style="{StaticResource PrimaryButton}"
+                        Text="{Binding MediaActionText}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource PanelBorder}">
+                <VerticalStackLayout Spacing="0">
+                    <Label Style="{StaticResource SectionLabel}" Text="{app:Text diagnostics_monitoring}" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text diagnostics_monitoring}" />
+                        <Label Grid.Column="1" Style="{StaticResource ValueLabel}" Text="{Binding MonitoringValue}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text diagnostics_heartbeat}" />
+                        <Label Grid.Column="1" Style="{StaticResource ValueLabel}" Text="{Binding HeartbeatValue}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text diagnostics_screen}" />
+                        <Label Grid.Column="1" Style="{StaticResource ValueLabel}" Text="{Binding ScreenValue}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text diagnostics_last_touch}" />
+                        <Label Grid.Column="1" Style="{StaticResource ValueLabel}" Text="{Binding LastTouchValue}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text diagnostics_touch_count}" />
+                        <Label Grid.Column="1" Style="{StaticResource ValueLabel}" Text="{Binding TouchCountValue}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text diagnostics_last_lock}" />
+                        <Label Grid.Column="1" Style="{StaticResource ValueLabel}" Text="{Binding LastLockValue}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text diagnostics_last_media_pause}" />
+                        <Label Grid.Column="1" Style="{StaticResource ValueLabel}" Text="{Binding LastMediaPauseValue}" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

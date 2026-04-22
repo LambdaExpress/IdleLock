@@ -1,10 +1,12 @@
 using Android.Content;
+using Android.Graphics;
 using Android.Graphics.Drawables;
+using IdleLock.App.Presentation;
 using IdleLock.Core.Settings;
 
 namespace IdleLock.App.Infrastructure;
 
-internal sealed class AndroidMediaAppCatalog
+internal sealed class AndroidMediaAppCatalog : IMediaAppCatalog
 {
     private readonly Context _context;
 
@@ -13,12 +15,12 @@ internal sealed class AndroidMediaAppCatalog
         _context = context.ApplicationContext ?? context;
     }
 
-    public AndroidAppDisplayInfo ResolveDisplayInfo(string packageName)
+    public MediaAppDisplayInfo ResolveDisplayInfo(string packageName)
     {
         var packageManager = _context.PackageManager;
         if (packageManager is null)
         {
-            return new AndroidAppDisplayInfo(string.Empty, null);
+            return new MediaAppDisplayInfo(string.Empty, null);
         }
 
         try
@@ -26,15 +28,16 @@ internal sealed class AndroidMediaAppCatalog
             var applicationInfo = packageManager.GetApplicationInfo(packageName, 0);
             var label = packageManager.GetApplicationLabel(applicationInfo)?.ToString();
             var icon = packageManager.GetApplicationIcon(applicationInfo);
-            return new AndroidAppDisplayInfo(label ?? string.Empty, icon);
+            var density = _context.Resources?.DisplayMetrics?.Density ?? 1f;
+            return new MediaAppDisplayInfo(label ?? string.Empty, EncodeIcon(icon, density));
         }
         catch (Exception)
         {
-            return new AndroidAppDisplayInfo(string.Empty, null);
+            return new MediaAppDisplayInfo(string.Empty, null);
         }
     }
 
-    public IReadOnlyList<AndroidMediaAppInfo> LoadInstalledMediaApps()
+    public IReadOnlyList<MediaAppPickerApp> LoadInstalledMediaApps()
     {
         var packageManager = _context.PackageManager;
         if (packageManager is null)
@@ -43,10 +46,11 @@ internal sealed class AndroidMediaAppCatalog
         }
 
         var packageNames = QueryMediaAppPackageNames(packageManager);
+        var density = _context.Resources?.DisplayMetrics?.Density ?? 1f;
         return packageNames
-            .Select(packageName => CreateMediaAppInfo(packageManager, packageName))
+            .Select(packageName => CreateMediaAppInfo(packageManager, packageName, density))
             .Where(mediaApp => mediaApp is not null)
-            .Cast<AndroidMediaAppInfo>()
+            .Cast<MediaAppPickerApp>()
             .OrderBy(mediaApp => mediaApp.Label, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(mediaApp => mediaApp.PackageName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -108,27 +112,51 @@ internal sealed class AndroidMediaAppCatalog
         yield return new Intent(Intent.ActionView).SetType("audio/*");
     }
 
-    private static AndroidMediaAppInfo? CreateMediaAppInfo(Android.Content.PM.PackageManager packageManager, string packageName)
+    private static MediaAppPickerApp? CreateMediaAppInfo(
+        Android.Content.PM.PackageManager packageManager,
+        string packageName,
+        float density)
     {
         try
         {
             var applicationInfo = packageManager.GetApplicationInfo(packageName, 0);
             var label = packageManager.GetApplicationLabel(applicationInfo)?.ToString();
-            var icon = packageManager.GetApplicationIcon(applicationInfo);
             if (string.IsNullOrWhiteSpace(label))
             {
                 return null;
             }
 
-            return new AndroidMediaAppInfo(packageName, label, icon);
+            var icon = packageManager.GetApplicationIcon(applicationInfo);
+            return new MediaAppPickerApp(packageName, label, EncodeIcon(icon, density));
         }
         catch (Exception)
         {
             return null;
         }
     }
+
+    private static byte[]? EncodeIcon(Drawable? icon, float density)
+    {
+        if (icon is null)
+        {
+            return null;
+        }
+
+        var size = Math.Max(1, (int)Math.Round(48 * Math.Max(density, 1f)));
+        using var bitmap = Bitmap.CreateBitmap(size, size, Bitmap.Config.Argb8888!);
+        using var canvas = new Canvas(bitmap);
+        icon.SetBounds(0, 0, canvas.Width, canvas.Height);
+        icon.Draw(canvas);
+
+        var pngFormat = Bitmap.CompressFormat.Png;
+        if (pngFormat is null)
+        {
+            return null;
+        }
+
+        using var stream = new MemoryStream();
+        return bitmap.Compress(pngFormat, 100, stream)
+            ? stream.ToArray()
+            : null;
+    }
 }
-
-internal sealed record AndroidAppDisplayInfo(string Label, Drawable? Icon);
-
-internal sealed record AndroidMediaAppInfo(string PackageName, string Label, Drawable? Icon);

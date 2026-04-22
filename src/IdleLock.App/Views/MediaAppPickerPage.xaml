@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="IdleLock.App.MediaAppPickerPage"
+    x:Name="PickerRoot"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:app="clr-namespace:IdleLock.App"
+    xmlns:presentation="clr-namespace:IdleLock.App.Presentation;assembly=IdleLock.Presentation"
+    x:DataType="presentation:MediaAppPickerViewModel"
+    BackgroundColor="{StaticResource BackgroundColor}"
+    Padding="18"
+    Title="{app:Text dialog_select_media_apps_title}">
+    <ContentPage.Resources>
+        <app:BooleanMarkConverter x:Key="BooleanMarkConverter" />
+        <app:IconBytesToImageSourceConverter x:Key="IconBytesToImageSourceConverter" />
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="12">
+        <Label Style="{StaticResource HeaderLabel}" Text="{app:Text dialog_select_media_apps_title}" />
+        <SearchBar
+            Grid.Row="1"
+            BackgroundColor="{StaticResource SurfaceMutedColor}"
+            Placeholder="{app:Text setting_media_app_search_hint}"
+            Text="{Binding Query, Mode=TwoWay}"
+            TextColor="{StaticResource TextColor}" />
+        <Label
+            Grid.Row="2"
+            Style="{StaticResource BodyLabel}"
+            Text="{app:Text dialog_media_apps_loading}"
+            IsVisible="{Binding IsLoading}" />
+        <Label
+            Grid.Row="2"
+            Style="{StaticResource BodyLabel}"
+            Text="{app:Text dialog_media_apps_no_results}"
+            IsVisible="{Binding HasNoResults}" />
+        <CollectionView
+            Grid.Row="3"
+            ItemsSource="{Binding Items}"
+            SelectionMode="None">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="presentation:MediaAppPickerItemUiState">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Padding="0,10">
+                        <Border
+                            BackgroundColor="{StaticResource SurfaceContainerHighColor}"
+                            HeightRequest="44"
+                            StrokeThickness="0"
+                            VerticalOptions="Center"
+                            WidthRequest="44">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="8" />
+                            </Border.StrokeShape>
+                            <Image
+                                Aspect="AspectFit"
+                                HeightRequest="32"
+                                Source="{Binding IconPng, Converter={StaticResource IconBytesToImageSourceConverter}}"
+                                VerticalOptions="Center"
+                                WidthRequest="32" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                            <Label
+                                FontAttributes="Bold"
+                                FontSize="16"
+                                LineBreakMode="TailTruncation"
+                                Text="{Binding Label}"
+                                TextColor="{StaticResource TextColor}" />
+                        </VerticalStackLayout>
+                        <Button
+                            Grid.Column="2"
+                            Command="{Binding BindingContext.ToggleSelectionCommand, Source={x:Reference PickerRoot}}"
+                            CommandParameter="{Binding PackageName}"
+                            Style="{StaticResource SecondaryButton}"
+                            Text="{Binding IsSelected, Converter={StaticResource BooleanMarkConverter}}" />
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+        <Button
+            Grid.Row="4"
+            Command="{Binding ConfirmSelectionCommand}"
+            Style="{StaticResource PrimaryButton}"
+            Text="{app:Text action_confirm_selection}" />
+    </Grid>
+</ContentPage>

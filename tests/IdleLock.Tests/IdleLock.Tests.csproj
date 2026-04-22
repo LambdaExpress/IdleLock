@@ -13,5 +13,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\IdleLock.Core\IdleLock.Core.csproj" />
+    <ProjectReference Include="..\..\src\IdleLock.Presentation\IdleLock.Presentation.csproj" />
   </ItemGroup>
 </Project>

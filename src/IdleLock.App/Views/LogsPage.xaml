@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="IdleLock.App.LogsPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:app="clr-namespace:IdleLock.App"
+    xmlns:presentation="clr-namespace:IdleLock.App.Presentation;assembly=IdleLock.Presentation"
+    x:DataType="presentation:StatusViewModel"
+    BackgroundColor="{StaticResource BackgroundColor}"
+    Padding="18,18,18,0">
+    <ScrollView>
+        <VerticalStackLayout Spacing="16">
+            <Label Style="{StaticResource HeaderLabel}" Text="{app:Text screen_logs_title}" />
+            <Label Style="{StaticResource BodyLabel}" Text="{app:Text screen_logs_subtitle}" />
+
+            <Border Style="{StaticResource PanelBorder}">
+                <VerticalStackLayout Spacing="0">
+                    <Label Style="{StaticResource SectionLabel}" Text="{app:Text section_event_timeline}" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text logs_event_lock_result}" />
+                        <Label Grid.Column="1" Style="{StaticResource ValueLabel}" Text="{Binding LogLockTime}" />
+                    </Grid>
+                    <Label
+                        Margin="0,0,0,10"
+                        FontSize="13"
+                        Text="{Binding LogLockDetail}"
+                        TextColor="{StaticResource MutedTextColor}" />
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text logs_event_media_pause}" />
+                        <Label Grid.Column="1" Style="{StaticResource ValueLabel}" Text="{Binding LogMediaTime}" />
+                    </Grid>
+                    <Label
+                        Margin="0,0,0,10"
+                        FontSize="13"
+                        Text="{Binding LogMediaDetail}"
+                        TextColor="{StaticResource MutedTextColor}" />
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,8">
+                        <Label Style="{StaticResource BodyLabel}" Text="{app:Text logs_event_last_touch}" />
+                        <Label Grid.Column="1" Style="{StaticResource ValueLabel}" Text="{Binding LogTouchTime}" />
+                    </Grid>
+                    <Label
+                        Margin="0,0,0,10"
+                        FontSize="13"
+                        Text="{Binding LogTouchDetail}"
+                        TextColor="{StaticResource MutedTextColor}" />
+
+                    <Label Style="{StaticResource BodyLabel}" Text="{app:Text logs_current_state_hint}" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
