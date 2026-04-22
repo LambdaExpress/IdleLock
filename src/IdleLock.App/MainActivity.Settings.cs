@@ -1,5 +1,6 @@
 using Android.App;
 using IdleLock.App.Infrastructure;
+using IdleLock.App.Presentation;
 using IdleLock.Core.Settings;
 
 namespace IdleLock.App;
@@ -8,60 +9,41 @@ public sealed partial class MainActivity
 {
     private void ToggleIdleLock()
     {
-        var nextEnabled = !_idleLockEnabled;
-        if (nextEnabled && !AndroidPermissionStatus.IsAccessibilityServiceEnabled(this))
+        if (_configViewModel is null)
         {
-            ShowAccessibilityRequiredDialog();
             return;
         }
 
-        if (nextEnabled && !_permissionDisclosureAccepted)
-        {
-            ShowMessage(GetString(Resource.String.error_disclosure_required));
-            return;
-        }
-
-        var previousEnabled = _idleLockEnabled;
-        _idleLockEnabled = nextEnabled;
-        ApplyToggle(_idleLockToggleTrack, _idleLockToggleKnob, _idleLockEnabled);
-        if (!TrySaveCurrentSettings(showValidationErrors: true))
-        {
-            _idleLockEnabled = previousEnabled;
-            ApplyToggle(_idleLockToggleTrack, _idleLockToggleKnob, _idleLockEnabled);
-        }
+        var result = _configViewModel.ToggleIdleLock(_timeoutInput?.Text);
+        RenderConfig(result.State);
+        HandleConfigEffect(result, showValidationErrors: true);
+        RefreshDiagnosticsUi();
     }
 
     private void ToggleMediaPause()
     {
-        var nextEnabled = !_mediaPauseEnabled;
-        if (nextEnabled && !_permissionDisclosureAccepted)
+        if (_configViewModel is null)
         {
-            ShowMessage(GetString(Resource.String.error_disclosure_required));
             return;
         }
 
-        var previousEnabled = _mediaPauseEnabled;
-        _mediaPauseEnabled = nextEnabled;
-        ApplyToggle(_mediaPauseToggleTrack, _mediaPauseToggleKnob, _mediaPauseEnabled);
-        if (!TrySaveCurrentSettings(showValidationErrors: true))
-        {
-            _mediaPauseEnabled = previousEnabled;
-            ApplyToggle(_mediaPauseToggleTrack, _mediaPauseToggleKnob, _mediaPauseEnabled);
-        }
+        var result = _configViewModel.ToggleMediaPause(_timeoutInput?.Text);
+        RenderConfig(result.State);
+        HandleConfigEffect(result, showValidationErrors: true);
+        RefreshDiagnosticsUi();
     }
 
     private void AcceptPermissionDisclosure()
     {
-        if (_settingsStore is null)
+        if (_configViewModel is null)
         {
             return;
         }
 
-        _permissionDisclosureAccepted = true;
-        var settings = _settingsStore.Load() with { PermissionDisclosureAccepted = true };
-        _settingsStore.Save(settings);
-        ShowMessage(GetString(Resource.String.toast_disclosure_accepted));
-        RefreshUi();
+        var result = _configViewModel.AcceptPermissionDisclosure();
+        RenderConfig(result.State);
+        HandleConfigEffect(result, showValidationErrors: true);
+        RefreshDiagnosticsUi();
     }
 
     private void ShowAccessibilityRequiredDialog()
@@ -82,66 +64,63 @@ public sealed partial class MainActivity
             return;
         }
 
-        TrySaveCurrentSettings(showValidationErrors: false);
+        SaveCurrentConfig(showValidationErrors: false, renderConfig: false);
     }
 
-    private bool TrySaveCurrentSettings(bool showValidationErrors)
+    private bool SaveCurrentConfig(bool showValidationErrors, bool renderConfig = true)
     {
-        if (_settingsStore is null)
+        if (_configViewModel is null)
         {
             return false;
         }
 
-        var currentSettings = _settingsStore.Load();
-        var timeoutMinutes = currentSettings.TimeoutMinutes;
-        if (_timeoutInput is not null)
+        var result = _configViewModel.UpdateTimeout(_timeoutInput?.Text);
+        if (renderConfig)
         {
-            if (!int.TryParse(_timeoutInput.Text, out timeoutMinutes))
-            {
-                if (showValidationErrors)
-                {
-                    ShowMessage(GetString(Resource.String.error_timeout_number));
-                }
-
-                return false;
-            }
-
-            var validation = IdleLockSettings.ValidateTimeoutMinutes(timeoutMinutes);
-            if (!validation.IsValid)
-            {
-                if (showValidationErrors)
-                {
-                    ShowMessage(string.Format(
-                        GetString(Resource.String.error_timeout_range),
-                        IdleLockSettings.MinimumTimeoutMinutes,
-                        IdleLockSettings.MaximumTimeoutMinutes));
-                }
-
-                return false;
-            }
+            RenderConfig(result.State);
         }
 
-        if ((_idleLockEnabled || _mediaPauseEnabled) && !_permissionDisclosureAccepted)
+        HandleConfigEffect(result, showValidationErrors);
+        if (result.Saved)
         {
-            if (showValidationErrors)
-            {
+            RefreshDiagnosticsUi();
+        }
+
+        return result.Saved;
+    }
+
+    private void HandleConfigEffect(ConfigActionResult result, bool showValidationErrors)
+    {
+        switch (result.Effect)
+        {
+            case ConfigUiEffect.None:
+                break;
+            case ConfigUiEffect.AccessibilityRequired:
+                ShowAccessibilityRequiredDialog();
+                break;
+            case ConfigUiEffect.DisclosureRequired when showValidationErrors:
                 ShowMessage(GetString(Resource.String.error_disclosure_required));
-            }
-
-            return false;
+                break;
+            case ConfigUiEffect.TimeoutNotNumber when showValidationErrors:
+                ShowMessage(GetString(Resource.String.error_timeout_number));
+                break;
+            case ConfigUiEffect.TimeoutOutOfRange when showValidationErrors:
+                ShowMessage(string.Format(
+                    GetString(Resource.String.error_timeout_range),
+                    IdleLockSettings.MinimumTimeoutMinutes,
+                    IdleLockSettings.MaximumTimeoutMinutes));
+                break;
+            case ConfigUiEffect.PermissionDisclosureAccepted:
+                ShowMessage(GetString(Resource.String.toast_disclosure_accepted));
+                break;
+            case ConfigUiEffect.MediaAppRemoved:
+                ShowMessage(GetString(Resource.String.toast_media_app_unblocked));
+                break;
+            case ConfigUiEffect.MediaAppsSelected:
+                ShowMessage(string.Format(
+                    GetString(Resource.String.toast_media_apps_selected),
+                    result.SelectedMediaAppCount));
+                break;
         }
-
-        var settings = currentSettings with
-        {
-            PermissionDisclosureAccepted = _permissionDisclosureAccepted,
-            IdleLockEnabled = _idleLockEnabled,
-            TimeoutMinutes = timeoutMinutes,
-            MediaPauseEnabled = _mediaPauseEnabled,
-            MediaAppBlockList = PackageListParser.Parse(PackageListParser.Serialize(_mediaAppBlockList))
-        };
-
-        _settingsStore.Save(settings);
-        RefreshDiagnosticsUi(settings);
-        return true;
     }
 }

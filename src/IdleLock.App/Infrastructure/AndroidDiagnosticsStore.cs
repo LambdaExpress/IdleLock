@@ -3,7 +3,7 @@ using IdleLock.Core.Diagnostics;
 
 namespace IdleLock.App.Infrastructure;
 
-public sealed class AndroidDiagnosticsStore
+public sealed class AndroidDiagnosticsStore : IIdleLockDiagnosticsStore
 {
     private const string PreferencesName = "idlelock.diagnostics";
     private const string LastTouchAtKey = "last_touch_at";

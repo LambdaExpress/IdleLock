@@ -91,7 +91,7 @@ public sealed partial class MainActivity
         {
             if (!args.HasFocus)
             {
-                TrySaveCurrentSettings(showValidationErrors: true);
+                SaveCurrentConfig(showValidationErrors: true);
             }
         };
         group.AddView(input);

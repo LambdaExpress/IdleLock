@@ -4,13 +4,13 @@ using Android.Text;
 using Android.Views;
 using Android.Widget;
 using IdleLock.App.Infrastructure;
-using IdleLock.Core.Settings;
+using IdleLock.App.Presentation;
 
 namespace IdleLock.App;
 
 public sealed partial class MainActivity
 {
-    private void RenderMediaAppBlockList()
+    private void RenderMediaAppBlockList(IReadOnlyList<string> packageNames)
     {
         if (_mediaAppBlockListContainer is null)
         {
@@ -18,14 +18,8 @@ public sealed partial class MainActivity
         }
 
         _mediaAppBlockListContainer.RemoveAllViews();
-        var packageNames = _mediaAppBlockList
-            .Select(PackageListParser.NormalizePackageName)
-            .Where(packageName => packageName.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
 
-        if (packageNames.Length == 0)
+        if (packageNames.Count == 0)
         {
             var emptyText = CreateText(GetString(Resource.String.setting_blocklist_empty), 14, MutedTextColor);
             emptyText.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
@@ -106,29 +100,25 @@ public sealed partial class MainActivity
 
     private void RemoveMediaAppFromBlockList(string packageName)
     {
-        _mediaAppBlockList = _mediaAppBlockList
-            .Where(item => !string.Equals(
-                PackageListParser.NormalizePackageName(item),
-                PackageListParser.NormalizePackageName(packageName),
-                StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-
-        RenderMediaAppBlockList();
-        TrySaveCurrentSettings(showValidationErrors: true);
-        ShowMessage(GetString(Resource.String.toast_media_app_unblocked));
-    }
-
-    private void ShowMediaAppPicker()
-    {
-        if (_mediaAppBlockListContainer is null)
+        if (_configViewModel is null)
         {
             return;
         }
 
-        var selectedPackages = _mediaAppBlockList
-            .Select(PackageListParser.NormalizePackageName)
-            .Where(packageName => packageName.Length > 0)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var result = _configViewModel.RemoveMediaApp(packageName, _timeoutInput?.Text);
+        RenderConfig(result.State);
+        HandleConfigEffect(result, showValidationErrors: true);
+        RefreshDiagnosticsUi();
+    }
+
+    private void ShowMediaAppPicker()
+    {
+        if (_mediaAppBlockListContainer is null || _configViewModel is null || _mediaAppPickerViewModel is null)
+        {
+            return;
+        }
+
+        _mediaAppPickerViewModel.Open(_configViewModel.State.MediaAppBlockList);
         var content = new LinearLayout(this)
         {
             Orientation = Orientation.Vertical
@@ -141,7 +131,7 @@ public sealed partial class MainActivity
         builder.SetView(content);
         builder.SetPositiveButton(GetString(Resource.String.action_confirm_selection), (_, _) =>
         {
-            SaveSelectedMediaApps(selectedPackages);
+            SaveSelectedMediaApps(_mediaAppPickerViewModel.SelectedPackages);
         });
         builder.SetNegativeButton(Android.Resource.String.Cancel, (_, _) => { });
         var dialog = builder.Create();
@@ -166,7 +156,7 @@ public sealed partial class MainActivity
 
         Task.Run(mediaAppCatalog.LoadInstalledMediaApps).ContinueWith(loadTask =>
         {
-            RunOnUiThread(() => CompleteMediaAppPickerLoad(dialog, content, selectedPackages, loadTask));
+            RunOnUiThread(() => CompleteMediaAppPickerLoad(dialog, content, loadTask));
         });
     }
 
@@ -191,10 +181,9 @@ public sealed partial class MainActivity
     private void CompleteMediaAppPickerLoad(
         AlertDialog dialog,
         LinearLayout content,
-        ISet<string> selectedPackages,
         Task<IReadOnlyList<AndroidMediaAppInfo>> loadTask)
     {
-        if (!dialog.IsShowing)
+        if (!dialog.IsShowing || _mediaAppPickerViewModel is null)
         {
             return;
         }
@@ -202,6 +191,8 @@ public sealed partial class MainActivity
         var mediaApps = loadTask.Status == TaskStatus.RanToCompletion
             ? loadTask.Result
             : [];
+        var pickerState = _mediaAppPickerViewModel.LoadApps(mediaApps
+            .Select(mediaApp => new MediaAppPickerApp(mediaApp.PackageName, mediaApp.Label)));
 
         content.RemoveAllViews();
         var confirmButton = dialog.GetButton((int)DialogButtonType.Positive);
@@ -210,7 +201,7 @@ public sealed partial class MainActivity
             confirmButton.Enabled = true;
         }
 
-        if (mediaApps.Count == 0)
+        if (pickerState.IsEmpty)
         {
             var emptyText = CreateText(GetString(Resource.String.toast_no_installed_media_apps), 15, MutedTextColor, bold: true);
             emptyText.SetPadding(Dp(16), Dp(32), Dp(16), Dp(32));
@@ -239,7 +230,12 @@ public sealed partial class MainActivity
 
         void RenderRows()
         {
-            RenderMediaAppPickerRows(mediaApps, selectedPackages, list, searchInput.Text);
+            if (_mediaAppPickerViewModel is null)
+            {
+                return;
+            }
+
+            RenderMediaAppPickerRows(_mediaAppPickerViewModel.UpdateQuery(searchInput.Text), list);
         }
 
         searchInput.TextChanged += (_, _) => RenderRows();
@@ -268,22 +264,12 @@ public sealed partial class MainActivity
     }
 
     private void RenderMediaAppPickerRows(
-        IReadOnlyList<AndroidMediaAppInfo> mediaApps,
-        ISet<string> selectedPackages,
-        LinearLayout list,
-        string? query)
+        MediaAppPickerUiState state,
+        LinearLayout list)
     {
         list.RemoveAllViews();
-        var trimmedQuery = query?.Trim() ?? string.Empty;
-        var filteredApps = string.IsNullOrWhiteSpace(trimmedQuery)
-            ? mediaApps.ToArray()
-            : mediaApps
-                .Where(mediaApp =>
-                    mediaApp.Label.Contains(trimmedQuery, StringComparison.CurrentCultureIgnoreCase) ||
-                    mediaApp.PackageName.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase))
-                .ToArray();
 
-        if (filteredApps.Length == 0)
+        if (state.HasNoResults)
         {
             var emptyText = CreateText(GetString(Resource.String.dialog_media_apps_no_results), 14, MutedTextColor);
             emptyText.SetPadding(Dp(14), Dp(20), Dp(14), Dp(20));
@@ -291,15 +277,14 @@ public sealed partial class MainActivity
             return;
         }
 
-        foreach (var mediaApp in filteredApps)
+        foreach (var mediaApp in state.Items)
         {
-            list.AddView(CreateMediaAppPickerRow(mediaApp, selectedPackages), LayoutParams(bottom: 8));
+            list.AddView(CreateMediaAppPickerRow(mediaApp, list), LayoutParams(bottom: 8));
         }
     }
 
-    private LinearLayout CreateMediaAppPickerRow(AndroidMediaAppInfo mediaApp, ISet<string> selectedPackages)
+    private LinearLayout CreateMediaAppPickerRow(MediaAppPickerItemUiState mediaApp, LinearLayout list)
     {
-        var normalizedPackageName = PackageListParser.NormalizePackageName(mediaApp.PackageName);
         var row = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal,
@@ -309,7 +294,8 @@ public sealed partial class MainActivity
         row.SetGravity(GravityFlags.CenterVertical);
         row.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
 
-        row.AddView(CreateAppIconView(new AndroidAppDisplayInfo(mediaApp.Label, mediaApp.Icon)), LayoutParams(width: Dp(44), height: Dp(44)));
+        var displayInfo = ResolveAppDisplayInfo(mediaApp.PackageName);
+        row.AddView(CreateAppIconView(new AndroidAppDisplayInfo(mediaApp.Label, displayInfo.Icon)), LayoutParams(width: Dp(44), height: Dp(44)));
 
         var label = CreateText(mediaApp.Label, 16, TextColor, bold: true);
         label.SetSingleLine(true);
@@ -318,25 +304,20 @@ public sealed partial class MainActivity
 
         var checkBox = new CheckBox(this)
         {
-            Checked = selectedPackages.Contains(normalizedPackageName)
+            Checked = mediaApp.IsSelected,
+            Clickable = false,
+            Focusable = false
         };
         row.AddView(checkBox, LayoutParams(width: ViewGroup.LayoutParams.WrapContent));
 
         row.Click += (_, _) =>
         {
-            checkBox.Checked = !checkBox.Checked;
-        };
+            if (_mediaAppPickerViewModel is null)
+            {
+                return;
+            }
 
-        checkBox.CheckedChange += (_, args) =>
-        {
-            if (args.IsChecked)
-            {
-                selectedPackages.Add(normalizedPackageName);
-            }
-            else
-            {
-                selectedPackages.Remove(normalizedPackageName);
-            }
+            RenderMediaAppPickerRows(_mediaAppPickerViewModel.ToggleSelection(mediaApp.PackageName), list);
         };
 
         return row;
@@ -344,17 +325,15 @@ public sealed partial class MainActivity
 
     private void SaveSelectedMediaApps(IReadOnlyCollection<string> selectedPackages)
     {
-        var normalizedSelection = selectedPackages
-            .Select(PackageListParser.NormalizePackageName)
-            .Where(packageName => packageName.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        if (_configViewModel is null)
+        {
+            return;
+        }
 
-        _mediaAppBlockList = normalizedSelection;
-        RenderMediaAppBlockList();
-        TrySaveCurrentSettings(showValidationErrors: true);
-        ShowMessage(string.Format(GetString(Resource.String.toast_media_apps_selected), normalizedSelection.Length));
+        var result = _configViewModel.SaveSelectedMediaApps(selectedPackages, _timeoutInput?.Text);
+        RenderConfig(result.State);
+        HandleConfigEffect(result, showValidationErrors: true);
+        RefreshDiagnosticsUi();
     }
 
 }

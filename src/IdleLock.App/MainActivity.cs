@@ -4,6 +4,7 @@ using Android.OS;
 using Android.Views;
 using Android.Widget;
 using IdleLock.App.Infrastructure;
+using IdleLock.App.Presentation;
 using IdleLock.App.Services;
 
 namespace IdleLock.App;
@@ -40,9 +41,10 @@ public sealed partial class MainActivity : Activity
     private static readonly Color MutedTextColor = Color.Rgb(63, 73, 71);
     private static readonly Color OutlineColor = Color.Rgb(111, 121, 119);
 
-    private AndroidIdleLockSettingsStore? _settingsStore;
-    private AndroidDiagnosticsStore? _diagnosticsStore;
     private AndroidMediaAppCatalog? _mediaAppCatalog;
+    private ConfigViewModel? _configViewModel;
+    private StatusViewModel? _statusViewModel;
+    private MediaAppPickerViewModel? _mediaAppPickerViewModel;
     private FrameLayout? _contentHost;
     private LinearLayout? _bottomNav;
     private MainPage _selectedPage = MainPage.Config;
@@ -76,10 +78,6 @@ public sealed partial class MainActivity : Activity
     private TextView? _logMediaDetail;
     private TextView? _logTouchTime;
     private TextView? _logTouchDetail;
-    private bool _permissionDisclosureAccepted;
-    private bool _idleLockEnabled;
-    private bool _mediaPauseEnabled;
-    private IReadOnlyList<string> _mediaAppBlockList = [];
     private bool _isApplyingSettingsToControls;
     private bool _isPageTransitionRunning;
     private DiagnosticsRefreshScheduler? _diagnosticsRefreshScheduler;
@@ -88,9 +86,20 @@ public sealed partial class MainActivity : Activity
     {
         base.OnCreate(savedInstanceState);
 
-        _settingsStore = new AndroidIdleLockSettingsStore(this);
-        _diagnosticsStore = new AndroidDiagnosticsStore(this);
+        var settingsStore = new AndroidIdleLockSettingsStore(this);
+        var diagnosticsStore = new AndroidDiagnosticsStore(this);
+        var permissionStatusProvider = new AndroidPermissionStatusProvider(this);
+
         _mediaAppCatalog = new AndroidMediaAppCatalog(this);
+        _configViewModel = new ConfigViewModel(settingsStore, permissionStatusProvider, GetString);
+        _statusViewModel = new StatusViewModel(
+            settingsStore,
+            diagnosticsStore,
+            permissionStatusProvider,
+            new SystemDateTimeProvider(),
+            GetString,
+            TimeSpan.FromMilliseconds(MonitoringStaleAfterMilliseconds));
+        _mediaAppPickerViewModel = new MediaAppPickerViewModel();
         _diagnosticsRefreshScheduler = new DiagnosticsRefreshScheduler(
             DiagnosticsRefreshIntervalMilliseconds,
             () => RefreshDiagnosticsUi());

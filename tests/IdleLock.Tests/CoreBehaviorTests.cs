@@ -27,6 +27,82 @@ public sealed class CoreBehaviorTests
     }
 
     [TestMethod]
+    public void StatusEvaluatorRequiresAcceptedDisclosureFirst()
+    {
+        var now = DateTimeOffset.Parse("2026-04-22T00:00:00+00:00");
+        var settings = IdleLockSettings.Defaults with { IdleLockEnabled = true };
+        var diagnostics = new IdleLockDiagnostics
+        {
+            MonitoringActive = true,
+            LastMonitoringHeartbeatAt = now
+        };
+
+        var summary = IdleLockStatusEvaluator.Evaluate(
+            settings,
+            diagnostics,
+            accessibilityEnabled: true,
+            now,
+            TimeSpan.FromSeconds(90));
+
+        Assert.IsTrue(summary.MonitoringReady);
+        Assert.AreEqual(ProtectionStatusKind.ReviewPermissions, summary.ProtectionStatus);
+    }
+
+    [TestMethod]
+    public void StatusEvaluatorTreatsStaleHeartbeatAsServiceNotRunning()
+    {
+        var now = DateTimeOffset.Parse("2026-04-22T00:00:00+00:00");
+        var settings = IdleLockSettings.Defaults with
+        {
+            PermissionDisclosureAccepted = true,
+            IdleLockEnabled = true
+        };
+        var diagnostics = new IdleLockDiagnostics
+        {
+            MonitoringActive = true,
+            LastMonitoringHeartbeatAt = now.AddSeconds(-91)
+        };
+
+        var summary = IdleLockStatusEvaluator.Evaluate(
+            settings,
+            diagnostics,
+            accessibilityEnabled: true,
+            now,
+            TimeSpan.FromSeconds(90));
+
+        Assert.IsFalse(summary.MonitoringReady);
+        Assert.IsFalse(summary.MonitoringFresh);
+        Assert.AreEqual(ProtectionStatusKind.ServiceNotRunning, summary.ProtectionStatus);
+    }
+
+    [TestMethod]
+    public void StatusEvaluatorReportsUnsupportedLockAfterFreshService()
+    {
+        var now = DateTimeOffset.Parse("2026-04-22T00:00:00+00:00");
+        var settings = IdleLockSettings.Defaults with
+        {
+            PermissionDisclosureAccepted = true,
+            IdleLockEnabled = true
+        };
+        var diagnostics = new IdleLockDiagnostics
+        {
+            MonitoringActive = true,
+            LastMonitoringHeartbeatAt = now,
+            LastLockOutcome = LockOutcome.ActionFailedOrUnsupported
+        };
+
+        var summary = IdleLockStatusEvaluator.Evaluate(
+            settings,
+            diagnostics,
+            accessibilityEnabled: true,
+            now,
+            TimeSpan.FromSeconds(90));
+
+        Assert.IsTrue(summary.MonitoringReady);
+        Assert.AreEqual(ProtectionStatusKind.LockUnsupported, summary.ProtectionStatus);
+    }
+
+    [TestMethod]
     public void TimeoutValidationRejectsOutOfRangeValues()
     {
         Assert.IsFalse(IdleLockSettings.ValidateTimeoutMinutes(0).IsValid);
